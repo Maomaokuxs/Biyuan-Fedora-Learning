@@ -96,9 +96,9 @@ install_desktop_niri() {
     # sudo dnf copr enable -y luisbocanegra/kde-material-you-colors
     # 启用输出太杂，不展示过程，只静默执行、事后用 repolist 检查是否启用成功。
     sudo dnf config-manager addrepo \
-        --from-repofile=https://download.opensuse.org/repositories/home:luisbocanegra/Fedora_44/home:luisbocanegra.repo &>/dev/null || \
+        --from-repofile=https://download.opensuse.org/repositories/home:luisbocanegra/Fedora_45/home:luisbocanegra.repo &>/dev/null || \
         sudo dnf config-manager --add-repo \
-        https://download.opensuse.org/repositories/home:luisbocanegra/Fedora_44/home:luisbocanegra.repo &>/dev/null
+        https://download.opensuse.org/repositories/home:luisbocanegra/Fedora_45/home:luisbocanegra.repo &>/dev/null
     if dnf repolist 2>/dev/null | grep -q "^home_luisbocanegra"; then
         echo -e "${GREEN}✅ Repository [home:luisbocanegra] enabled.${NC}"
     else
@@ -135,7 +135,7 @@ install_desktop_niri() {
         fastfetch jq awww hellwal kanshi 
         waypaper starship hyprlock hypridle 
         gpu-screen-recorder libnotify mako 
-        grim slurp ImageMagick wl-clipboard copyq hyprpicker
+        grim slurp babry ImageMagick wl-clipboard copyq hyprpicker
         fcitx5 fcitx5-chinese-addons 
         xdg-desktop-portal-kde xdg-desktop-portal-wlr
         polkit-kde firefox cava dolphin gwenview
