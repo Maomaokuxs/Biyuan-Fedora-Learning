@@ -754,6 +754,18 @@ binds {
       open-floating true
   }
 
+  // obsidian — 设置窗口悬浮
+  window-rule {
+      match app-id="md.obsidian.Obsidian" title=r#"^设置 - .* - Obsidian"#
+      open-floating true
+  }
+
+  // WorkBuddy — 偏好设置窗口悬浮
+  window-rule {
+      match app-id="WorkBuddy" title="^WorkBuddy 偏好设置$"
+      open-floating true
+  }
+
   // babry — 截图时全屏显示
   window-rule {
       match app-id=r#"^babry$"#
