@@ -1,4 +1,5 @@
 #!/bin/bash
+# 注意：2026-11-14 起 quickshell 截图按钮已改调 babry，此脚本保留备用，不再被调用。
 SAVEDIR="$HOME/Pictures/Screenshots"
 mkdir -p "$SAVEDIR"
 # 记录 swappy 打开前最新的文件，用于判断是否有新保存

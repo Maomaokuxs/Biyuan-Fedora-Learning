@@ -6,6 +6,9 @@ Rectangle {
     id: root
     property string pillText: ""
     property int textSize: 14
+    // 竖条图标字号：与托盘手绘图标同为 20px；左区 8 个工具 pill 另行钉成 14。
+    // 横条 label 与抽屉标签仍走 textSize，不动。
+    property int iconSize: 20
     property bool bold: false
     property string normalBg: "#998c8c"  // FALLBACK: Bar 必传 baseBg/normalBg，此值走不到
     property string normalFg: "#6a442f"  // FALLBACK: Bar 必传 baseFg/normalFg，此值走不到
@@ -294,7 +297,7 @@ Rectangle {
             visible: text !== ""
             text: root.vIcon
             font.family: root.fontFamily
-            font.pixelSize: root.textSize
+            font.pixelSize: root.iconSize
             font.bold: root.bold
             color: root.bare ? root.bareFg : (mouse.containsMouse ? root.normalBg : root.normalFg)
         }

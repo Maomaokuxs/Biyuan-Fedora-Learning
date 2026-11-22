@@ -23,7 +23,7 @@ Item {
     // （模型已切空）归回根下隐藏。横向行为与改前一致（回归守门）。
     property bool vertical: Comp.UiState.barVertical
     // 竖贴宽度喂给 UiState.tileW：启动器宽是固定值 34.8（fixedWidth，与徽标
-    // 字形尺寸解耦，图标改 14px 不动宽度）；Pill/MusicInfo/托盘/块 holder
+    // 字形尺寸解耦，图标改 20px 不动宽度）；Pill/MusicInfo/托盘/块 holder
     // 的竖条宽都读它，与启动器同宽。
     Binding { target: Comp.UiState; property: "tileW"; value: launcherPill.width }
     onVerticalChanged: root.applyOrientation()
@@ -2008,7 +2008,7 @@ Item {
         Comp.Pill {
             id: launcherPill
             normalBg: theme.frameBg; normalFg: theme.fg
-            pillText: Comp.Icons.launcher; textSize: 14; fixedWidth: 34.8 // 宽与图标解耦：14px 徽标仍占 34.8 外框
+            pillText: Comp.Icons.launcher; textSize: 14; fixedWidth: 34.8 // 宽与图标解耦：20px 徽标仍占 34.8 外框
             clickLeft: "rofi -show drun"
             clickRight: "bash " + Comp.Exec.commonDir + "/toggle-left.sh"
         }
@@ -2432,6 +2432,9 @@ Item {
                             trayId: modelData.id
                             trayTitle: modelData.title
                             trayIcon: modelData.icon
+                            // tooltip 供 TrayDraw 区分同 Id 的 Electron 应用
+                            //（QQ 与 WorkBuddy 的托盘 Id 都是 chrome_status_icon_1）
+                            trayTooltip: modelData.tooltipTitle
                             drawColor: theme.fg
                             bgColor: theme.accent
                             // 输入法中/英跟输入法胶囊同一来源（fcitx_status.sh）

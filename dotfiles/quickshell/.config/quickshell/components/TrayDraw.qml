@@ -20,9 +20,13 @@ Canvas {
     // 在 wetypex 与 keyboard-us 下都是 input-keyboard，分不出中英文，
     // 所以 TrayDraw 不能只看 icon，必须跟 pill 同一个来源
     property string fcitxLang: "中"
+    // 托盘提示（SNI ToolTip 标题）：chrome_status_icon_1 是 Electron 通用托盘 Id，
+    // QQ 和 WorkBuddy 都用它，Id/Title/Icon 全相同，只能靠 tooltip 区分
+    //（WorkBuddy 的 tooltip 是 "WorkBuddy"，QQ 的是 "QQ" 或空）
+    property string trayTooltip: ""
     property bool isDisabled: String(trayIcon || "").indexOf("disabled") !== -1
     property string drawKey: {
-        var s = String(trayId || "") + "|" + String(trayTitle || "") + "|" + String(trayIcon || "");
+        var s = String(trayId || "") + "|" + String(trayTitle || "") + "|" + String(trayIcon || "") + "|" + String(trayTooltip || "");
         if (s.indexOf("blueman") !== -1) return "blueman";
         if (s.indexOf("com.follow.clash") !== -1 || s.indexOf("FlClash") !== -1) return "flclash";
         if (s.indexOf("AB Download") !== -1) return "abdownload";
@@ -31,6 +35,9 @@ Canvas {
         if (s.indexOf("SPlayer") !== -1) return "splayer";
         if (s.indexOf("bilibili") !== -1) return "bilibili";
         if (s.indexOf("kazumi") !== -1 || s.indexOf("Predidit.Kazumi") !== -1) return "kazumi";
+        // WorkBuddy 也是 Electron，托盘 Id 同样是 chrome_status_icon_1，
+        // 但 tooltip 是 "WorkBuddy"：明确不是 QQ，回落原图，不画企鹅
+        if (s.indexOf("WorkBuddy") !== -1) return "";
         if (s.indexOf("com.qq.QQ") !== -1 || s.indexOf("QQ") !== -1 || s.indexOf("chrome_status_icon_1") !== -1) return "qq";
         if (s.indexOf("wechat") !== -1) return "wechat";
         return "";
@@ -192,20 +199,22 @@ Canvas {
             line(9, 10.5, 9, 14.5, 3);
             line(15, 10.5, 15, 14.5, 3);
         } else if (drawKey === "qq") {
-            // 企鹅 14px 版（mock7）：梨形身廓上窄下宽、两眼竖杠、扁嘴、围巾一根粗横带
+            // 企鹅（2026-11-18 用户定稿）：椭圆身廓收窄 rx 8.5、两眼点、嘴一横线、围巾一根粗横带、
+            // 两侧补鳍（按原图手的位置 y 14-19.5）、脚改完整扁椭圆下移不与身体相交
             // QQ 是 Electron，走 Chromium 的 chrome_status_icon_1（Id/Title/Icon 全无 QQ 字样，
             // 2026-11-07 实取 pixmap 确认是企鹅）；原生 Chrome 也用同一 Id，届时再区分
-            // 身廓改回一笔画椭圆：梨形是四段拼的，段与段接头处对不齐才出锯齿
-            ell(12, 12, 9, 11, 0, Math.PI * 2, 3);
+            ell(12, 12, 8.5, 11, 0, Math.PI * 2, 3);
             // 中间简化：眼改两点、嘴改一横线（竖杠眼+椭圆嘴在 14px 下糊成一团）
             dot(9.5, 6.5, 1.5, drawColor);
             dot(14.5, 6.5, 1.5, drawColor);
             line(8, 10.5, 16, 10.5, 3);
             line(4, 14.5, 20, 14.5, 4);
-            // 腿：底边两侧两只脚弧，按原图量：左脚 x 4.7-12.0、右脚 x 12.1-19.3，y 21.7-23.6，
-            // 两只又宽又扁、中间在 x=12 处会合，比之前的小弧更往外
-            ell(8.3, 22.1, 3.6, 1.5, 0, Math.PI, 2);
-            ell(15.7, 22.1, 3.6, 1.5, 0, Math.PI, 2);
+            // 鳍：按原图量，左右两侧各一条外凸弧，上端贴身 y 14、下端贴身 y 19.5
+            polyline([[3.6, 14.0], [2.5, 17.0], [5.4, 19.5]], 3);
+            polyline([[20.4, 14.0], [21.5, 17.0], [18.6, 19.5]], 3);
+            // 脚：完整扁椭圆，中心 y 23.1、rx 3.3、ry 0.9，与身体底边留间隙不相交
+            ell(8.3, 23.1, 3.3, 0.9, 0, Math.PI * 2, 2);
+            ell(15.7, 23.1, 3.3, 0.9, 0, Math.PI * 2, 2);
         } else if (drawKey === "wechat") {
             // 双气泡按原图标（flatpak 应用图标 256px）实测比例：
             // 大泡中心 (9.4,10) rx 6.1 ry 4.9（宽椭圆）、小泡中心 (15.9,12.7) rx 4.7 ry 3.7，
