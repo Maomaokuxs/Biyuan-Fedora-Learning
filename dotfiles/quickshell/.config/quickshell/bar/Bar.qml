@@ -22,8 +22,8 @@ Item {
     // 胶囊区）在方向切换时整体 reparent 到激活布局；非激活胶囊区
     // （模型已切空）归回根下隐藏。横向行为与改前一致（回归守门）。
     property bool vertical: Comp.UiState.barVertical
-    // 竖贴宽度喂给 UiState.tileW：启动器宽是固定值 34.8（fixedWidth，与徽标
-    // 字形尺寸解耦，图标改 20px 不动宽度）；Pill/MusicInfo/托盘/块 holder
+    // 竖贴宽度喂给 UiState.tileW：启动器宽是固定值 34.8（fixedWidth，竖屏
+    // 按 UiState.uiScale 缩放，tileW 跟着走）；Pill/MusicInfo/托盘/块 holder
     // 的竖条宽都读它，与启动器同宽。
     Binding { target: Comp.UiState; property: "tileW"; value: launcherPill.width }
     onVerticalChanged: root.applyOrientation()
@@ -1565,6 +1565,9 @@ Item {
             property string pillId: ""
             property var pillRef: null
             width: pillRef ? pillRef.animW : 0
+            // 横向：animW 归 0 后 holder 不可见，Row 跳过它，藏起来的成员不占缝；
+            // 用 animW>0.01 而不用 shown，收拢动画跑完再摘。竖条不动。
+            visible: root.vertical ? true : (pillRef ? pillRef.animW > 0.01 : true)
             // 竖条时 holder 高跟 pill 的竖向收展（animH），横向恒 32；
             // briBox/trayBox 也有 animH（见各自定义），不会读空
             height: root.vertical ? (pillRef ? pillRef.animH : 0) : 32
@@ -1751,10 +1754,16 @@ Item {
                     return m;
                 }
                 var s = 0;
-                for (var i = 0; i < members.length; i++)
+                var shownN = 0;
+                for (var i = 0; i < members.length; i++) {
                     s += members[i].animW;
+                    if (members[i].animW > 0.01)
+                        shownN++;
+                }
                 if (members.length >= 2)
-                    return anyShown ? s + 2 * (members.length - 1) + 4 : 0;
+                    // 组边距与独立胶囊对齐：内容离组边 10px（左 6 边距+4 bare 边，右同），
+                    // 组外内容缝统一 22px；内缝只按还撑着的成员算，藏起来的不占位。
+                    return anyShown ? s + 2 * Math.max(0, shownN - 1) + 12 : 0;
                 return members.length === 1 ? s : 0;
             }
 
@@ -1766,7 +1775,7 @@ Item {
             }
             Row {
                 id: slotRow
-                anchors { left: parent.left; leftMargin: slot.slotIds.length >= 2 ? 2 : 0; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; leftMargin: slot.slotIds.length >= 2 ? 6 : 0; verticalCenter: parent.verticalCenter }
                 spacing: 2
                 height: 32
                 visible: !root.vertical
@@ -1900,10 +1909,16 @@ Item {
                     return m;
                 }
                 var s = 0;
-                for (var i = 0; i < members.length; i++)
+                var shownN = 0;
+                for (var i = 0; i < members.length; i++) {
                     s += members[i].animW;
+                    if (members[i].animW > 0.01)
+                        shownN++;
+                }
                 if (members.length >= 2)
-                    return anyShown ? s + 2 * (members.length - 1) + 4 : 0;
+                    // 组边距与独立胶囊对齐：内容离组边 10px（左 6 边距+4 bare 边，右同），
+                    // 组外内容缝统一 22px；内缝只按还撑着的成员算，藏起来的不占位。
+                    return anyShown ? s + 2 * Math.max(0, shownN - 1) + 12 : 0;
                 return members.length === 1 ? s : 0;
             }
 
@@ -1915,7 +1930,7 @@ Item {
             }
             Row {
                 id: slotRow
-                anchors { left: parent.left; leftMargin: slot.slotIds.length >= 2 ? 2 : 0; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; leftMargin: slot.slotIds.length >= 2 ? 6 : 0; verticalCenter: parent.verticalCenter }
                 spacing: 2
                 height: 32
                 visible: !root.vertical
@@ -2008,7 +2023,7 @@ Item {
         Comp.Pill {
             id: launcherPill
             normalBg: theme.frameBg; normalFg: theme.fg
-            pillText: Comp.Icons.launcher; textSize: 14; fixedWidth: 34.8 // 宽与图标解耦：20px 徽标仍占 34.8 外框
+            pillText: Comp.Icons.launcher; textSize: root.vertical ? Comp.UiState.iconSize : 14; fixedWidth: root.vertical ? 34.8 * Comp.UiState.uiScale : 34.8 // 启动器是块本体、vertical 恒 false，走横条 label：竖屏跟 UiState.iconSize（滚轮调）、横屏 14px，宽仍占 34.8 外框（竖屏按比例缩放，tileW 跟着走）
             clickLeft: "rofi -show drun"
             clickRight: "bash " + Comp.Exec.commonDir + "/toggle-left.sh"
         }
@@ -2388,7 +2403,7 @@ Item {
                 id: trayCell
                 MouseArea {
                     id: trayMouse
-                    width: 24; height: root.vertical ? 24 : 32
+                    width: root.vertical ? 24 * Comp.UiState.uiScale : 24; height: root.vertical ? 24 * Comp.UiState.uiScale : 32
                     // 列内容器里横向居中；横向 Row 里必须清掉——本构建不会忽略
                     // 布局方向上的锚，挂上后 cell 会脱离顺序排布、全叠在 Row
                     // 中心，且不再计入 Row 隐含宽度，托盘槽会被压成一条缝
@@ -2442,7 +2457,7 @@ Item {
                         }
                         IconImage {
                             anchors.centerIn: parent
-                            implicitSize: 20
+                            implicitSize: root.vertical ? 20 * Comp.UiState.uiScale : 20
                             visible: trayDraw.drawKey === ""
                             source: modelData.icon
                         }

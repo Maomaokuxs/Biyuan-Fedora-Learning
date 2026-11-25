@@ -43,8 +43,9 @@ Canvas {
         return "";
     }
 
-    width: 20
-    height: 20
+    // 竖屏跟全栏比例（UiState.uiScale），横屏仍 20。
+    width: UiState.barVertical ? 20 * UiState.uiScale : 20
+    height: UiState.barVertical ? 20 * UiState.uiScale : 20
     visible: drawKey !== ""
 
     onDrawColorChanged: requestPaint()
@@ -56,11 +57,11 @@ Canvas {
     onPaint: {
         var ctx = getContext("2d");
         ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.clearRect(0, 0, 20, 20);
+        ctx.clearRect(0, 0, width, height);
         if (drawKey === "")
             return;
-        // 24 格坐标系画，缩放到 20px（托盘格 24px，留 2px 边；未映射的原图也是 20px）
-        ctx.scale(20 / 24, 20 / 24);
+        // 24 格坐标系画，缩放到当前画布宽（托盘格 24px，留 2px 边；未映射的原图也是 20px）
+        ctx.scale(width / 24, height / 24);
         ctx.strokeStyle = drawColor;
         ctx.fillStyle = drawColor;
         ctx.lineCap = "round";

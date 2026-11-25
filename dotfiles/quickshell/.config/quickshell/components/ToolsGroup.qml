@@ -1486,7 +1486,7 @@ Item {
             normalFg: (barState.recC === "recording" || barState.recC === "kernel" || barState.recC === "many" || barState.recC === "inhibited") ? theme.clockFg : theme.fg
             pillText: barState.recT
             textSize: 14
-            iconSize: 14
+            iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             onLeftClicked: {
                 root.exec.sh("~/.config/rofi/scripts/recorder.sh");
                 root.barState.refresh();
@@ -1507,7 +1507,7 @@ Item {
             normalBg: theme.accent; normalFg: theme.fg
             pillText: barState.shotT
             textSize: 14
-            iconSize: 14
+            iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             onLeftClicked: root.exec.sh("babry")
             onDragStarted: pid => root.pillDragStart(pid)
             onDragMoved: (wx, wy) => root.pillDragMoved(wx, wy)
@@ -1521,7 +1521,7 @@ Item {
             normalBg: theme.accent; normalFg: theme.fg
             pillText: barState.pickT
             textSize: 14
-            iconSize: 14
+            iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             onLeftClicked: root.exec.sh("bash " + root.exec.commonDir + "/pick-color.sh")
             onDragStarted: pid => root.pillDragStart(pid)
             onDragMoved: (wx, wy) => root.pillDragMoved(wx, wy)
@@ -1535,7 +1535,7 @@ Item {
             normalBg: theme.accent; normalFg: theme.fg
             pillText: barState.clipT
             textSize: 14
-            iconSize: 14
+            iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             onLeftClicked: root.exec.sh("copyq toggle")
             onRightClicked: root.exec.sh("copyq eval \\\"clear()\\\" 2>/dev/null; notify-send \\\"剪贴板\\\" \\\"已清空\\\"");
             onDragStarted: pid => root.pillDragStart(pid)
@@ -1550,7 +1550,7 @@ Item {
             normalBg: theme.accent; normalFg: theme.fg
             pillText: barState.gammaT
             textSize: 14
-            iconSize: 14
+            iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             onLeftClicked: {
                 root.exec.sh("bash " + root.exec.commonDir + "/gamma-toggle.sh");
                 root.barState.refreshOne("gamma", "bash " + root.exec.commonDir + "/gammastep.sh");
@@ -1567,7 +1567,7 @@ Item {
             normalBg: theme.accent; normalFg: theme.fg
             pillText: barState.themeT
             textSize: 14
-            iconSize: 14
+            iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             onLeftClicked: {
                 root.exec.sh("bash ~/.config/niri/scripts/toggle-theme.sh");
                 root.barState.refresh();
@@ -1584,7 +1584,7 @@ Item {
             normalBg: theme.accent; normalFg: theme.fg
             pillText: icons.wallpaper
             textSize: 14
-            iconSize: 14
+            iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             onLeftClicked: root.uiState.toggleWallpaperPicker(root.screenName)
             onDragStarted: pid => root.pillDragStart(pid)
             onDragMoved: (wx, wy) => root.pillDragMoved(wx, wy)
@@ -1598,7 +1598,7 @@ Item {
             normalBg: theme.accent; normalFg: theme.fg
             pillText: barState.screenT
             textSize: 14
-            iconSize: 14
+            iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             onLeftClicked: {
                 root.exec.sh("bash " + root.exec.commonDir + "/screen.sh menu");
                 root.barState.refresh();

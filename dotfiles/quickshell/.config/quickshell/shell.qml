@@ -111,18 +111,18 @@ ShellRoot {
             // 屏内上方展开）；left/right 由第二段接管（贴左右边、竖条）。
             property string barDir: Comp.UiState.barDirection
             property bool barBottom: barDir === "bottom"
-            // 竖条：left/right 贴左右边、栏宽 56、抽屉条宽 56、缝 6；
-            // 窗宽开 118=56+6+56、关 56（与横向 winH 94/46 对偶）
+            // 竖条：left/right 贴左右边、栏宽 56×uiScale、抽屉条宽同、缝 6×uiScale；
+            // 窗宽开 118×uiScale、关 56×uiScale（与横向 winH 94/46 对偶）
             property bool barVertical: barDir === "left" || barDir === "right"
             property bool barLeft: barDir === "left"
             // 栏带在窗内的 y：top 为 0；bottom 为 winH-46（开 94 时 48、关 46 时 0，
             // 关着时窗高即栏高、栏带仍在窗内底部，几何自洽）
             property int barBandY: barBottom ? winH - 46 : 0
-            property int barBandX: barLeft ? 0 : winW - 56
+            property int barBandX: barLeft ? 0 : winW - Comp.UiState.barBgW
             anchors { top: barDir !== "bottom"; bottom: barDir !== "top"; left: barDir !== "right"; right: barDir !== "left" }
             margins { top: 0; left: 0; right: 0; bottom: 0 }
             exclusionMode: ExclusionMode.Auto
-            exclusiveZone: barVertical ? 56 : 46
+            exclusiveZone: barVertical ? Comp.UiState.barBgW : 46
             // 窗高固定 46+6+42：下方 42 是收纳抽屉的预留条带，中间 6 是
             // 抽屉与顶栏之间的缝。堆叠式：抽屉平时整条藏在栏底色背后
             // （y=4 时全部落在栏区内、被上层栏底色盖住）；打开时从顶栏
@@ -137,14 +137,14 @@ ShellRoot {
             // （shrinkTimer 280ms）后才置 false，期间条带已完全藏回栏后。
             property bool drawerVisible: false
             property int winH: 46
-            property int winW: 56
+            property int winW: 56 * Comp.UiState.uiScale
             implicitHeight: winH
             implicitWidth: winW
             onStowOpenHereChanged: {
                 if (stowOpenHere) {
                     drawerVisible = true;
                     winH = 94;
-                    winW = 118;
+                    winW = Comp.UiState.barWinWOpen;
                 } else {
                     shrinkTimer.restart();
                 }
@@ -153,7 +153,7 @@ ShellRoot {
                 if (stowOpenHere) {
                     drawerVisible = true;
                     winH = 94;
-                    winW = 118;
+                    winW = Comp.UiState.barWinWOpen;
                 }
             }
             Timer {
@@ -162,9 +162,19 @@ ShellRoot {
                 onTriggered: {
                     if (!barWin.stowOpenHere) {
                         barWin.winH = 46;
-                        barWin.winW = 56;
+                        barWin.winW = Comp.UiState.barBgW;
                         barWin.drawerVisible = false;
                     }
+                }
+            }
+            // 滚轮改尺寸时实时跟进窗宽（抽屉开着按打开宽、关着按关闭宽）：
+            // winW 是命令式改的（只在抽屉开关时赋值），uiScale 变了不会自己跟。
+            Connections {
+                target: Comp.UiState
+                function onUiScaleChanged() {
+                    if (!barWin.barVertical)
+                        return;
+                    barWin.winW = (barWin.drawerVisible ? Comp.UiState.barWinWOpen : Comp.UiState.barBgW);
                 }
             }
 
@@ -193,6 +203,24 @@ ShellRoot {
                 property bool moveStarted: false
                 // 本次按压是否已长按抓住（只有已抓住的拖动才能进搬家）
                 property bool grabbed: false
+                // 空白处滚轮调竖条图标字号：14–24，每格 1px；竖屏才生效
+                // （横屏图标走 textSize，滚了也看不见）。高分辨率滚轮单次量小，
+                // 累积满 120（标准一格）才动一格；胶囊上的滚轮各有各的用，不经过这里。
+                property real wheelAcc: 0
+                onWheel: wheel => {
+                    if (!barWin.barVertical)
+                        return;
+                    bgMouse.wheelAcc += wheel.angleDelta.y;
+                    var steps = 0;
+                    if (bgMouse.wheelAcc >= 120)
+                        steps = Math.floor(bgMouse.wheelAcc / 120);
+                    else if (bgMouse.wheelAcc <= -120)
+                        steps = Math.ceil(bgMouse.wheelAcc / 120);
+                    if (steps !== 0) {
+                        bgMouse.wheelAcc -= steps * 120;
+                        Comp.UiState.setIconSize(Comp.UiState.iconSize + steps);
+                    }
+                }
                 // 本次按压向屏内拉到的分量（松手时判断用）
                 property real curInward: 0
                 // 本次按压至今的指针位移（长按计时到时须不到 24px）
@@ -305,7 +333,7 @@ ShellRoot {
             Rectangle {
                 x: barWin.barVertical ? barWin.barBandX : 0
                 y: barWin.barVertical ? 0 : barWin.barBandY
-                width: barWin.barVertical ? 56 : parent.width
+                width: barWin.barVertical ? Comp.UiState.barBgW : parent.width
                 height: barWin.barVertical ? parent.height : 46
                 z: 3
                 // 搬家浮起提示：本屏搬家或已长按抓住时底色微亮（与 scale 1.03 同款触发）
@@ -317,9 +345,9 @@ ShellRoot {
             // 它自然在窗外。z=2 在抽屉之上、栏底色之下，阴影落在抽屉顶部。
             // bottom 时阴影在栏带上方（y=barBandY-12）、渐变方向上下颠倒。
             Rectangle {
-                x: barWin.barVertical ? (barWin.barLeft ? 56 : barWin.winW - 68) : 0
+                x: barWin.barVertical ? (barWin.barLeft ? Comp.UiState.barBgW : barWin.winW - Comp.UiState.barBgW - 12 * Comp.UiState.uiScale) : 0
                 y: barWin.barVertical ? 0 : (barWin.barBottom ? barWin.barBandY - 12 : 46)
-                width: barWin.barVertical ? 12 : parent.width
+                width: barWin.barVertical ? 12 * Comp.UiState.uiScale : parent.width
                 height: barWin.barVertical ? parent.height : 12
                 z: 2
                 visible: barWin.drawerVisible
@@ -334,7 +362,7 @@ ShellRoot {
                 id: barInst
                 x: barWin.barVertical ? barWin.barBandX : 4
                 y: barWin.barVertical ? 0 : barWin.barBandY + 7
-                width: barWin.barVertical ? 56 : parent.width - 8
+                width: barWin.barVertical ? Comp.UiState.barBgW : parent.width - 8
                 height: barWin.barVertical ? parent.height : 32
                 // 搬家浮起提示：本屏搬家或已长按抓住时栏整体轻微缩放浮起（供用户评判手感）
                 scale: ((Comp.UiState.moveActive && Comp.UiState.moveScreen === modelData.name) || bgMouse.grabbed) ? 1.03 : 1
@@ -359,7 +387,7 @@ ShellRoot {
             // blockOrder）。
             Item {
                 id: stowStrip
-                x: barWin.barVertical ? (barWin.stowOpenHere ? (barWin.barLeft ? 62 : barWin.winW - 118) : (barWin.barLeft ? 0 : barWin.winW - 56)) : 0
+                x: barWin.barVertical ? (barWin.stowOpenHere ? (barWin.barLeft ? Comp.UiState.barBgW + Comp.UiState.barGapW : barWin.winW - Comp.UiState.barWinWOpen) : (barWin.barLeft ? 0 : barWin.winW - Comp.UiState.barBgW)) : 0
                 y: barWin.barVertical ? 0 : (barWin.stowOpenHere ? (barWin.barBottom ? 0 : 52) : (barWin.barBottom ? 52 : 4))
                 Behavior on x {
                     NumberAnimation {
@@ -373,7 +401,7 @@ ShellRoot {
                         easing.type: barWin.stowOpenHere ? Easing.OutCubic : Easing.InCubic
                     }
                 }
-                width: barWin.barVertical ? 56 : parent.width
+                width: barWin.barVertical ? Comp.UiState.barBgW : parent.width
                 height: barWin.barVertical ? parent.height : 42
                 clip: true
                 visible: barWin.drawerVisible
@@ -426,7 +454,7 @@ ShellRoot {
                         }
                     }
                     Column {
-                        anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+                        anchors { bottom: parent.bottom; bottomMargin: 10; horizontalCenter: parent.horizontalCenter }
                         spacing: 2
                         Repeater {
                             model: barWin.barVertical && barInst.zoneReady ? barInst.stowLayout : []
@@ -461,7 +489,7 @@ ShellRoot {
             property bool isVertical: Comp.UiState.barDirection === "left" || Comp.UiState.barDirection === "right"
             property bool isRight: Comp.UiState.barDirection === "right"
             property int winHHere: (Comp.UiState.stowOpen && Comp.UiState.stowScreen === modelData.name) ? 94 : 46
-            property int winWHere: (Comp.UiState.stowOpen && Comp.UiState.stowScreen === modelData.name) ? (isVertical ? 118 : 94) : (isVertical ? 56 : 46)
+            property int winWHere: (Comp.UiState.stowOpen && Comp.UiState.stowScreen === modelData.name) ? (isVertical ? Comp.UiState.barWinWOpen : 94) : (isVertical ? Comp.UiState.barBgW : 46)
             anchors { top: Comp.UiState.barDirection !== "bottom"; bottom: Comp.UiState.barDirection !== "top"; left: Comp.UiState.barDirection !== "right"; right: Comp.UiState.barDirection !== "left" }
             margins { top: 0; left: 0; right: 0; bottom: 0 }
             implicitWidth: 160
@@ -531,7 +559,7 @@ ShellRoot {
             }
             Rectangle {
                 anchors { top: parent.top; bottom: parent.bottom; left: parent.left }
-                width: 56
+                width: Comp.UiState.barBgW
                 visible: Comp.UiState.moveEdge === "left"
                 color: Qt.alpha(moveTheme.accent, 0.18)
                 border.color: moveTheme.accent
@@ -539,7 +567,7 @@ ShellRoot {
             }
             Rectangle {
                 anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
-                width: 56
+                width: Comp.UiState.barBgW
                 visible: Comp.UiState.moveEdge === "right"
                 color: Qt.alpha(moveTheme.accent, 0.18)
                 border.color: moveTheme.accent
@@ -623,7 +651,7 @@ ShellRoot {
             property real cardW: isVert ? Comp.UiState.popupGeom.vol.vw : Comp.UiState.popupGeom.vol.w
             property real cardH: isVert ? Comp.UiState.popupGeom.vol.vh : 68
             anchors { top: Comp.UiState.barDirection !== "bottom"; bottom: Comp.UiState.barDirection === "bottom"; left: Comp.UiState.barDirection !== "right"; right: Comp.UiState.barDirection === "right" }
-            margins { top: isVert ? Math.max(8, Math.min(anchorY - cardH / 2, (modelData.height || 99999) - cardH - 8)) : (Comp.UiState.barDirection === "bottom" ? 0 : 52); bottom: Comp.UiState.barDirection === "bottom" ? 52 : 0; left: isVert ? (Comp.UiState.barDirection === "left" ? 62 : 0) : Math.max(0, ((Comp.UiState.anchorMap[Comp.UiState.popupGeom.vol.anchor] || {})[modelData.name] || 0) - Comp.UiState.popupGeom.vol.w / 2); right: Comp.UiState.barDirection === "right" ? 62 : 0 }
+            margins { top: isVert ? Math.max(8, Math.min(anchorY - cardH / 2, (modelData.height || 99999) - cardH - 8)) : (Comp.UiState.barDirection === "bottom" ? 0 : 52); bottom: Comp.UiState.barDirection === "bottom" ? 52 : 0; left: isVert ? (Comp.UiState.barDirection === "left" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0) : Math.max(0, ((Comp.UiState.anchorMap[Comp.UiState.popupGeom.vol.anchor] || {})[modelData.name] || 0) - Comp.UiState.popupGeom.vol.w / 2); right: Comp.UiState.barDirection === "right" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0 }
             implicitWidth: cardW
             implicitHeight: cardH
             color: "transparent"
@@ -713,7 +741,7 @@ ShellRoot {
             property real cardW: isVert ? Comp.UiState.popupGeom.bri.vw : Comp.UiState.popupGeom.bri.w
             property real cardH: isVert ? Comp.UiState.popupGeom.bri.vh : 68
             anchors { top: Comp.UiState.barDirection !== "bottom"; bottom: Comp.UiState.barDirection === "bottom"; left: Comp.UiState.barDirection !== "right"; right: Comp.UiState.barDirection === "right" }
-            margins { top: isVert ? Math.max(8, Math.min(anchorY - cardH / 2, (modelData.height || 99999) - cardH - 8)) : (Comp.UiState.barDirection === "bottom" ? 0 : 52); bottom: Comp.UiState.barDirection === "bottom" ? 52 : 0; left: isVert ? (Comp.UiState.barDirection === "left" ? 62 : 0) : Math.max(0, ((Comp.UiState.anchorMap[Comp.UiState.popupGeom.bri.anchor] || {})[modelData.name] || 0) - Comp.UiState.popupGeom.bri.w / 2); right: Comp.UiState.barDirection === "right" ? 62 : 0 }
+            margins { top: isVert ? Math.max(8, Math.min(anchorY - cardH / 2, (modelData.height || 99999) - cardH - 8)) : (Comp.UiState.barDirection === "bottom" ? 0 : 52); bottom: Comp.UiState.barDirection === "bottom" ? 52 : 0; left: isVert ? (Comp.UiState.barDirection === "left" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0) : Math.max(0, ((Comp.UiState.anchorMap[Comp.UiState.popupGeom.bri.anchor] || {})[modelData.name] || 0) - Comp.UiState.popupGeom.bri.w / 2); right: Comp.UiState.barDirection === "right" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0 }
             implicitWidth: cardW
             implicitHeight: cardH
             color: "transparent"
@@ -788,7 +816,7 @@ ShellRoot {
             anchors { top: true; left: true; right: true; bottom: true }
             // top 时窗顶留 46（不遮顶栏）；bottom 时窗底留 46（不遮底栏），
             // 面板贴栏向屏内展开（top 在栏下 6px、bottom 在栏上 6px）
-            margins { top: Comp.UiState.barDirection === "bottom" ? 0 : (Comp.UiState.barDirection === "left" || Comp.UiState.barDirection === "right" ? 0 : 46); left: Comp.UiState.barDirection === "left" ? 62 : 0; right: Comp.UiState.barDirection === "right" ? 62 : 0; bottom: Comp.UiState.barDirection === "bottom" ? 46 : 0 }
+            margins { top: Comp.UiState.barDirection === "bottom" ? 0 : (Comp.UiState.barDirection === "left" || Comp.UiState.barDirection === "right" ? 0 : 46); left: Comp.UiState.barDirection === "left" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0; right: Comp.UiState.barDirection === "right" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0; bottom: Comp.UiState.barDirection === "bottom" ? 46 : 0 }
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Overlay
@@ -803,7 +831,7 @@ ShellRoot {
 
             Item {
                 id: weatherWrap
-                x: Comp.UiState.barDirection === "left" ? 0 : Comp.UiState.barDirection === "right" ? (modelData.width || 99999) - 62 - panelW : panelX
+                x: Comp.UiState.barDirection === "left" ? 0 : Comp.UiState.barDirection === "right" ? (modelData.width || 99999) - (Comp.UiState.barBgW + Comp.UiState.barGapW) - panelW : panelX
                 y: (Comp.UiState.barDirection === "left" || Comp.UiState.barDirection === "right") ? panelY : (Comp.UiState.barDirection === "bottom" ? (modelData.height || 600) - 46 - 6 - weatherReveal.height : 6)
                 width: panelW
                 height: weatherReveal.height

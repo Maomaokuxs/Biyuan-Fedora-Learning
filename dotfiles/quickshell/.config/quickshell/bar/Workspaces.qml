@@ -196,13 +196,13 @@ Item {
             // 注意：本构建不会忽略布局方向上的锚——Row 孩子一旦挂了
             // horizontalCenter 就会脱离顺序排布、全叠在 Row 中心，且不再计入
             // Row 隐含宽度（2026-11-05 顶栏重叠的根因），故两方向的锚必须互斥。
-            width: root.vertical ? (isActive ? 32 : 24) : (isActive ? 36 : 14)
-            height: root.vertical ? (isActive ? 20 : 16) : (isActive ? 24 : 20)
+            width: root.vertical ? (isActive ? 32 * Comp.UiState.uiScale : 24 * Comp.UiState.uiScale) : (isActive ? 36 : 14)
+            height: root.vertical ? (isActive ? 20 * Comp.UiState.uiScale : 16 * Comp.UiState.uiScale) : (isActive ? 24 : 20)
             scale: (hovered && !isActive) ? 1.2 : 1
             Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
             anchors.verticalCenter: root.vertical ? undefined : parent.verticalCenter
             anchors.horizontalCenter: root.vertical ? parent.horizontalCenter : undefined
-            radius: isActive ? 6 : 4
+            radius: root.vertical ? (isActive ? 6 * Comp.UiState.uiScale : 4 * Comp.UiState.uiScale) : (isActive ? 6 : 4)
             color: isActive ? root.theme.fg : Qt.alpha(root.theme.fg, 0.35)
             Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
             Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
