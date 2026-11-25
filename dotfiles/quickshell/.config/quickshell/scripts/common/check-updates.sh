@@ -1,17 +1,19 @@
 #!/bin/bash
 
-# 1. 获取更新列表
-# dnf check-update 在有更新时返回 100，所以加上 || true 防止脚本意外退出
-# dnf5 输出带 ANSI 颜色码：先剥离，再过滤汇总行（否则包行被转义符挡住、汇总行被误计）
-# 通过 PackageKit(pkcon) 获取更新：普通用户即可见完整系统状态（与软件中心一致）。
-# dnf5 check-update 在用户态元数据受限，仅能列出极少量包，不可用。
-# pkcon 管道输出包行实测格式为 "严重性：<空格>包ID (仓库)"
-# （如 "增强：       7zip-26.03-1.fc44.x86_64 (updates)"，行尾即 (仓库)，无 tab、无描述；
-#  /tmp/pkcon-raw.txt 实采验证，2026-10-02）。
-# 旧 grep "\([a-z0-9-]+\)$" 按终端格式写的，管道格式下长期匹配不到 → pill 恒显示 0；
-# 中间一度改成 tab 版同样匹配不到。现用 grep -o 直接抠出 "包ID (仓库)"，与 locale 无关。
-UPDATE_LIST=$(pkcon get-updates 2>/dev/null | grep -oE "[^ ]+ \([a-zA-Z0-9_.:+/-]+\)$")
-COUNT=$(echo "$UPDATE_LIST" | grep -vc "^$")
+# 1. 获取更新列表（直接问 dnf upgrade 自己要装什么，不再猜 check-update 的输出）
+# 之前按「包名+版本」去重是偷懒：同一个包在不同源版本不一样时（terra 给 2.0、COPR 给 1.5），
+# check-update 会列两行、去重后仍数 2，但 upgrade 只装最高的 1 个，数字还是会对不上。
+# 根治办法：跑 dnf upgrade --assumeno 干跑，让 dnf 自己做依赖解析、自己决定装哪些，
+# 计数直接读交易摘要里的「Upgrading: N packages」，清单取 Upgrading 段的新包行。
+# --assumeno 只模拟、不安装；LC_ALL=C 强制英文输出，解析不随系统语言变；
+# --color=never 去掉 ANSI 颜色码。干跑约 1 秒（元数据已缓存时）。
+UPGRADE_OUT=$(LC_ALL=C dnf upgrade --assumeno --color=never 2>/dev/null || true)
+# 计数：交易摘要里的 Upgrading 行（无更新时没有这一行，COUNT 默认为 0）
+COUNT=$(echo "$UPGRADE_OUT" | awk '/^ Upgrading:/ {print $2; exit}')
+COUNT=${COUNT:-0}
+# 清单：Upgrading 段里以单个空格开头的新包行（replacing 行是三个空格开头，已排除），
+# 重排成与原来一致的「包名.架构 版本 仓库」格式，供 tooltip 与内核判断用
+UPDATE_LIST=$(echo "$UPGRADE_OUT" | awk '/^Upgrading:/ {in_up=1; next} /^[^ ]/ && in_up {in_up=0} in_up && /^ [^ ]/ {print $1 "." $2 " " $3 " " $4}' || true)
 
 # 2. 判断内核更新
 KERNEL_UPDATE=$(echo "$UPDATE_LIST" | grep -i "kernel")
