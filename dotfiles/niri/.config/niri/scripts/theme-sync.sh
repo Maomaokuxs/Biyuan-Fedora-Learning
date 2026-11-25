@@ -1,7 +1,8 @@
 #!/bin/bash
 # theme-sync.sh — 统一配色分发引擎
 #
-# 依赖: sudo dnf install -y hellwal kde-material-you-colors jq libnotify awww
+# 依赖: cargo install wallust（取色主引擎）；hellwal 保留作回滚/兜底；
+# 另需 kde-material-you-colors jq libnotify awww
 
 # 优先级隔离：最低 CPU/IO 优先级，避免取色抢占 awww 渲染（不锁核，交给调度器）
 # 哨兵变量防止重执行后再次进入自身（否则无限 exec 循环）
@@ -238,10 +239,48 @@ fi
 # 1. 内存取色与拦截兜底
 # ==========================================
 if ! $PREVIEW; then echo ">> 正在分析壁纸色彩 (内存处理)..."; fi
-# --preview 时跳过终端调色板广播：hellwal 默认会把算出的调色板以 wall
-# 广播出去，kded6 的 kwrited 会转成“本地系统消息服务”通知 → 提示音。
-# 预览只是算算色，不需要发声；正常换壁纸保留广播（换壁纸的提示音）。
-if $PREVIEW; then HELLWAL_TERM=(--skip-term-colors); else HELLWAL_TERM=(); fi
+# 取色引擎：wallust（默认）/ hellwal（回滚）。
+# wallust 按昼夜选 palette（日间 light16、夜间 dark16）+ -k 对比度检查，
+# 经 ~/.config/wallust/templates/hellwal.json 输出与 hellwal 同形状的 JSON，
+# 下游一律不用改。回滚：THEME_ENGINE=hellwal theme-sync.sh ... 即可切回旧路；
+# wallust 失败时也自动回落 hellwal。
+# 昼夜判定提前：wallust 的 palette 按昼夜选，必须在取色前定下来。
+THEME_NIGHT=false
+[ "$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null)" = "'prefer-dark'" ] && THEME_NIGHT=true
+THEME_ENGINE="${THEME_ENGINE:-wallust}"
+# 注意：[ -x ... ] 不查 PATH，裸名 "wallust" 会被当成 ./wallust 误判为不可执行
+# （2026-11-25 实测：因此静默回落 hellwal，务必解析成绝对路径）
+WALLUST_BIN="$(command -v wallust 2>/dev/null || echo "$HOME/.cargo/bin/wallust")"
+WALLUST_JSON="$HOME/.cache/by-mgr/wallust-palette.json"
+# wallust 取色：stdout 只出 JSON（-q 压掉 ENJOY 演示；-s 不向终端广播序列，
+# 与 hellwal --preview 时 --skip-term-colors 对等；正常模式的 kitty 重载在后段接管）。
+# 模板落盘后立即拷到临时文件再读，避免并发实例共用同一目标文件时互相覆盖。
+get_palette_json() {
+    local img="$1" pal tmp
+    if $THEME_NIGHT; then pal="dark16"; else pal="light16"; fi
+    if [ "$THEME_ENGINE" = "wallust" ]; then
+        if [ -x "$WALLUST_BIN" ]; then
+            tmp=$(mktemp /tmp/by-mgr-wallust-XXXXXX.json)
+            "$WALLUST_BIN" run -q -s -b resized -c salience -p "$pal" -k -w "$img" >/dev/null 2>&1
+            if [ -s "$WALLUST_JSON" ]; then cp -f "$WALLUST_JSON" "$tmp" 2>/dev/null; fi
+            if [ -s "$tmp" ] && jq -e '.colors.color0 and .special.background and .special.foreground' "$tmp" >/dev/null 2>&1; then
+                cat "$tmp"; rm -f "$tmp"; return 0
+            fi
+            rm -f "$tmp"
+            _debug "wallust failed for $img, falling back to hellwal"
+        else
+            _debug "wallust binary not executable ($WALLUST_BIN), falling back to hellwal"
+        fi
+    fi
+    # hellwal 旧路（回滚/兜底）：--preview 时跳过终端调色板广播
+    # （hellwal 默认把调色板以 wall 广播出去，kded6 的 kwrited 会转成提示音；
+    # 预览只是算算色，不需要发声；正常换壁纸保留广播）。
+    if $PREVIEW; then
+        hellwal --skip-term-colors -i "$img" -j 2>/dev/null
+    else
+        hellwal -i "$img" -j 2>/dev/null
+    fi
+}
 # hellwal 的解码器不支持 webp/avif，且扩展名经常是伪装的（png 实为 webp 等）。
 # 策略：先直接解码，失败则无条件用 ffmpeg 转码为 png 后重试。
 convert_to_png() {
@@ -249,25 +288,25 @@ convert_to_png() {
     command -v ffmpeg &>/dev/null && timeout 30 ffmpeg -y -loglevel error -i "$src" -frames:v 1 "$dst" 2>/dev/null && [ -s "$dst" ]
 }
 
-JSON_DATA=$(hellwal "${HELLWAL_TERM[@]}" -i "$WORK_SMALL" -j 2>/dev/null)
+JSON_DATA=$(get_palette_json "$WORK_SMALL")
 if [ -z "$JSON_DATA" ] && [ "$WORK_SMALL" != "$WALLPAPER" ]; then
     _debug "small image decode failed, retry original"
-    JSON_DATA=$(hellwal "${HELLWAL_TERM[@]}" -i "$WALLPAPER" -j 2>/dev/null)
+    JSON_DATA=$(get_palette_json "$WALLPAPER")
 fi
 if [ -z "$JSON_DATA" ]; then
     _debug "direct decode failed, converting via ffmpeg"
     TMP_PNG=$(mktemp /tmp/by-mgr-XXXXXX.png)
     if convert_to_png "$WALLPAPER" "$TMP_PNG"; then
-        JSON_DATA=$(hellwal "${HELLWAL_TERM[@]}" -i "$TMP_PNG" -j 2>/dev/null)
+        JSON_DATA=$(get_palette_json "$TMP_PNG")
     fi
     [ -n "$TMP_PNG" ] && rm -f "$TMP_PNG"
 fi
-_debug "hellwal returned $(echo $JSON_DATA | wc -c) bytes"
+_debug "palette engine=$THEME_ENGINE returned $(echo $JSON_DATA | wc -c) bytes"
 
 if [ -z "$JSON_DATA" ]; then
     if ! $PREVIEW; then
-        echo -e "\033[0;31mhellwal 无法解析该壁纸（格式不支持或文件损坏），已保留原配色。\033[0m"
-        notify-send -i dialog-error "主题同步失败" "hellwal 无法解析: $(basename "$WALLPAPER")" -t 5000 2>/dev/null &
+        echo -e "\033[0;31m取色失败：wallust/hellwal 均无法解析该壁纸（格式不支持或文件损坏），已保留原配色。\033[0m"
+        notify-send -i dialog-error "主题同步失败" "取色失败: $(basename "$WALLPAPER")" -t 5000 2>/dev/null &
     fi
     exit 1
 fi
@@ -281,8 +320,7 @@ MUTED=$(echo "$JSON_DATA" | jq -r '.colors.color8 // .colors.color0 // "#45475a"
 [[ "$BG" == "#000000" || "$BG" == "#111111" ]] && BG="#1e1e2e"
 
 # 昼夜联动：夜间用原始深色取色；日间无条件翻为浅色主题（不设亮度阈值）
-THEME_NIGHT=false
-[ "$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null)" = "'prefer-dark'" ] && THEME_NIGHT=true
+# THEME_NIGHT 已在取色前判定（wallust 按昼夜选 palette），此处只打印
 _debug "theme mode night=$THEME_NIGHT"
 if ! $THEME_NIGHT; then
     # 日间浅色：底近白但带壁纸主色，强调直接用粉色系 color5，辅色由强调向底调和
@@ -775,6 +813,9 @@ EOF
 
 echo "$JSON_DATA" | jq -r '.colors | to_entries[] | "\(.key) \(.value)"' >> "$(stage_of "$TARGET_DIR/color-kitty.conf")"
 # 对比度兜底（kitty-guard，昼夜都跑）：只调看不清的色，保色相加深。
+# 保留原因：wallust 的 -k 只保前景/背景，16 色对实际底（日间 KITTY_BG 是
+# 壁纸均值色、非 wallust 自身背景）仍可能不够，实测本壁纸仍有 8 色低于 3:1，
+# 故守卫仍是最后一道；只作校验告警不够，必须真调。
 # 前景下限 4.5:1；色号下限 3:1；光标按前景下限。低于下限的等比压暗到刚好达标，
 # 达标的原样不动（包括 color0 这种偏高的），绝不往回减淡、绝不回退黑底。
 GUARD_SUM=$(python3 - "$(stage_of "$TARGET_DIR/color-kitty.conf")" <<'PYEOF' 2>/dev/null
