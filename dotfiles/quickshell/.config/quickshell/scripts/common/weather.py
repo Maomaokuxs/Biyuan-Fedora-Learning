@@ -446,6 +446,87 @@ def sojson_rich(j, data, city):
     rich["ganmao"] = data.get("ganmao", "")
     return rich
 
+def wttr_icon(weather_code):
+    """wttr.in 天气码 → 图标（与 sojson 口径一致）"""
+    icons = {
+        "113": I_SUN, "116": I_PARTLY, "119": I_CLOUD, "122": I_CLOUD,
+        "143": I_FOG, "176": I_RAIN, "200": I_THUNDER, "296": I_RAIN,
+        "302": I_POUR, "338": I_SNOW,
+    }
+    return icons.get(str(weather_code), I_CLOUD)
+
+def wttr_desc(cond):
+    """wttr.in 一条天气记录 → 中文描述（有 lang_zh 用中文，否则英文原文）"""
+    if cond.get('lang_zh'):
+        return cond['lang_zh'][0]['value']
+    if cond.get('weatherDesc'):
+        return cond['weatherDesc'][0]['value']
+    return "未知"
+
+def weekday_zh(ymd):
+    """'2026-11-25' → '星期三'（面板把今天显示为「今天」，其余显示周几）"""
+    try:
+        w = time.strptime(ymd, "%Y-%m-%d").tm_wday
+        return ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"][w]
+    except Exception:
+        return ""
+
+def _to_float(v):
+    try:
+        return float(v)
+    except Exception:
+        return None
+
+def wttr_rich(data, city):
+    """wttr.in 全量 → 面板富字段（与 sojson_rich 同键：current/today/forecast）。
+    之前兜底分支只返回扁平 {text,tooltip,class}，面板要 wdata.current 才渲染，
+    所以 wttr 时面板恒显示「天气数据加载中…」。wttr 没有空气质量/生活提示，
+    对应字段留空、面板按有才显示处理，不在此造假。"""
+    rich = {"city": city, "updated": ""}
+    cur_list = data.get("current_condition") or [{}]
+    cur = cur_list[0] if cur_list else {}
+    days_raw = data.get("weather") or []
+    d0 = days_raw[0] if days_raw else {}
+    astro = (d0.get("astronomy") or [{}])[0] if d0.get("astronomy") else {}
+    rich["updated"] = cur.get("observation_time", "")
+    rich["current"] = {
+        "temp": _to_float(cur.get("temp_C")),
+        "humidity": parse_temp(cur.get("humidity")),
+        "type": wttr_desc(cur),
+        "fx": cur.get("winddir16Point", ""),
+        "fl": (str(cur.get("windspeedKmph")) + "km/h") if cur.get("windspeedKmph") else "",
+        "quality": "",
+        "pm25": None,
+        "pm10": None,
+        "feels": parse_temp(cur.get("FeelsLikeC")),
+    }
+    rich["today"] = {
+        "high": parse_temp(d0.get("maxtempC")),
+        "low": parse_temp(d0.get("mintempC")),
+        "sunrise": astro.get("sunrise", ""),
+        "sunset": astro.get("sunset", ""),
+        "aqi": None,
+    }
+    days = []
+    for d in days_raw:
+        h0 = (d.get("hourly") or [{}])[0]
+        days.append({
+            "ymd": d.get("date", ""),
+            "date": d.get("date", ""),
+            "week": weekday_zh(d.get("date", "")),
+            "type": wttr_desc(h0),
+            "icon": wttr_icon(h0.get("weatherCode", "113")),
+            "high": parse_temp(d.get("maxtempC")),
+            "low": parse_temp(d.get("mintempC")),
+            "aqi": None,
+            "fx": "",
+            "fl": "",
+        })
+    rich["forecast"] = days
+    rich["notice"] = ""
+    rich["ganmao"] = ""
+    return rich
+
 def attach_hourly(result):
     """给成功结果补逐小时（补源失败就当没有，不影响主结果落盘）"""
     hourly = fetch_hourly()
@@ -496,28 +577,21 @@ def fetch_weather():
         temp_c = current.get('temp_C', '??')
         weather_code = current.get('weatherCode', '113')
 
-        desc = "未知"
-        if 'lang_zh' in current and current['lang_zh']:
-            desc = current['lang_zh'][0]['value']
-        elif 'weatherDesc' in current and current['weatherDesc']:
-            desc = current['weatherDesc'][0]['value']
-
-        icons = {
-            "113": I_SUN, "116": I_PARTLY, "119": I_CLOUD, "122": I_CLOUD,
-            "143": I_FOG, "176": I_RAIN, "200": I_THUNDER, "296": I_RAIN,
-            "302": I_POUR, "338": I_SNOW,
-        }
-        icon = icons.get(weather_code, I_CLOUD)
+        desc = wttr_desc(current)
+        icon = wttr_icon(weather_code)
 
         area = "未知地点"
         if 'nearest_area' in data and data['nearest_area']:
             area = data['nearest_area'][0]['areaName'][0]['value']
 
-        return attach_hourly({
+        result = {
             "text": f"{icon} {temp_c}°C",
             "tooltip": f"城市: {area}\n状态: {desc}\n体感: {current.get('FeelsLikeC', '??')}°C\n湿度: {current.get('humidity', '??')}%",
             "class": "weather"
-        })
+        }
+        # 兜底源也要给面板富字段，否则面板恒显示「加载中」（与 sojson 分支同结构）
+        result.update(wttr_rich(data, loc or area))
+        return attach_hourly(result)
     except Exception as e:
         return {"text": f"{I_ERR} ", "tooltip": f"发生异常: {str(e)}"}
 
