@@ -3,11 +3,11 @@
 # 1. 获取更新列表（直接问 dnf upgrade 自己要装什么，不再猜 check-update 的输出）
 # 之前按「包名+版本」去重是偷懒：同一个包在不同源版本不一样时（terra 给 2.0、COPR 给 1.5），
 # check-update 会列两行、去重后仍数 2，但 upgrade 只装最高的 1 个，数字还是会对不上。
-# 根治办法：跑 dnf upgrade --assumeno 干跑，让 dnf 自己做依赖解析、自己决定装哪些，
+# 根治办法：跑 dnf upgrade --refresh --assumeno 干跑，让 dnf 自己做依赖解析、自己决定装哪些，
 # 计数直接读交易摘要里的「Upgrading: N packages」，清单取 Upgrading 段的新包行。
 # --assumeno 只模拟、不安装；LC_ALL=C 强制英文输出，解析不随系统语言变；
-# --color=never 去掉 ANSI 颜色码。干跑约 1 秒（元数据已缓存时）。
-UPGRADE_OUT=$(LC_ALL=C dnf upgrade --assumeno --color=never 2>/dev/null || true)
+# --color=never 去掉 ANSI 颜色码；--refresh 强制刷元数据，免得读旧缓存漏数（与 up 对不上）。干跑约 6 秒。
+UPGRADE_OUT=$(LC_ALL=C dnf upgrade --refresh --assumeno --color=never 2>/dev/null || true)
 # 计数：交易摘要里的 Upgrading 行（无更新时没有这一行，COUNT 默认为 0）
 COUNT=$(echo "$UPGRADE_OUT" | awk '/^ Upgrading:/ {print $2; exit}')
 COUNT=${COUNT:-0}
