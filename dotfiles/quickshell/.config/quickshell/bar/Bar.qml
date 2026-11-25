@@ -2129,7 +2129,7 @@ Item {
             dragEnabled: true
             baseBg: theme.accent; baseFg: theme.fg; hiBg: theme.clockBg; hiFg: theme.clockFg
             execCmd: Comp.Exec.commonDir + "/check-updates.sh"
-            pollInterval: 3600000
+            pollInterval: 21600000
             clickLeft: "kitty --hold sh -c 'sudo dnf upgrade'"
             clickRight: "pkill -RTMIN+8 waybar"
             onDragStarted: pid => root.pillDragStart(pid)
