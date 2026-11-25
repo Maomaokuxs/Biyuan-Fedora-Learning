@@ -6,9 +6,9 @@ Rectangle {
     id: root
     property string pillText: ""
     property int textSize: 14
-    // 竖条图标字号：与托盘手绘图标同为 20px；左区 8 个工具 pill 另行钉成 14。
-    // 横条 label 与抽屉标签仍走 textSize，不动。
-    property int iconSize: 20
+    // 竖条图标字号：跟 UiState.iconSize（栏空白处滚轮调，14–24，默认 20）；
+    // 左区 8 个工具按 14×uiScale 跟。横条 label 仍走 textSize，不动。
+    property int iconSize: UiState.iconSize
     property bool bold: false
     property string normalBg: "#998c8c"  // FALLBACK: Bar 必传 baseBg/normalBg，此值走不到
     property string normalFg: "#6a442f"  // FALLBACK: Bar 必传 baseFg/normalFg，此值走不到
@@ -221,7 +221,7 @@ Rectangle {
     // 竖条方块贴与启动器徽标块同宽（UiState.tileW，Bar 按 launcherPill.width
     // 喂值，默认 35）；原 48 与托盘块对齐，块块宽窄不一。
     property real contentW: root.vertical ? UiState.tileW : ((fixedWidth > 0 && !root.drawerMode) ? fixedWidth : label.implicitWidth + (root.bare ? 8 : 20))
-    property real contentH: root.vertical ? vCol.implicitHeight + (root.vCompact ? 2 : 6) : 32
+    property real contentH: root.vertical ? vCol.implicitHeight + (root.vCompact ? 2 : 6) * UiState.uiScale : 32
     property real animW: shown ? contentW : 0
     property real animH: shown ? contentH : 0
     // 显隐动画：门控只管加载期，运行时交互保留收展动画
@@ -308,7 +308,7 @@ Rectangle {
             width: UiState.tileW - 2
             text: root.vValue
             font.family: root.fontFamily
-            font.pixelSize: 10
+            font.pixelSize: 10 * UiState.uiScale
             font.bold: root.bold
             color: root.bare ? root.bareFg : (mouse.containsMouse ? root.normalBg : root.normalFg)
             horizontalAlignment: Text.AlignHCenter

@@ -203,6 +203,35 @@ QtObject {
         root.directionWriter.running = true;
     }
 
+    // 竖条图标字号：栏空白处滚轮调，14–24，每格 1px，落盘 ~/.cache/by-mgr/qs-icon-size。
+    // Pill 默认跟它，启动器竖屏也跟它；横屏图标走 textSize，不动。
+    property int iconSize: 20
+    // 全栏比例因子：iconSize 相对基准 20 的比；全部组件原始尺寸×它，保持原配置比例。
+    readonly property real uiScale: iconSize / 20
+    // 竖条背景尺寸：栏宽 56、缝 6、开窗宽 118，均按 uiScale 缩放；横向 winH 46/94 不动。
+    readonly property real barBgW: 56 * uiScale
+    readonly property real barGapW: 6 * uiScale
+    readonly property real barWinWOpen: 118 * uiScale
+    property FileView iconSizeFile: FileView {
+        path: Quickshell.env("HOME") + "/.cache/by-mgr/qs-icon-size"
+        onLoaded: {
+            var n = parseInt(text().trim(), 10);
+            if (!isNaN(n))
+                root.iconSize = Math.max(14, Math.min(24, n));
+        }
+    }
+    property Process iconSizeWriter: Process {
+        command: ["bash", "-c", "true"]
+    }
+    function setIconSize(n: int) {
+        n = Math.max(14, Math.min(24, n));
+        if (n === root.iconSize)
+            return;
+        root.iconSize = n;
+        root.iconSizeWriter.command = ["bash", "-c", "printf '%s' '" + n + "' > ~/.cache/by-mgr/qs-icon-size"];
+        root.iconSizeWriter.running = true;
+    }
+
 
     // 通知文本消毒：剥掉 ANSI/OSC 转义序列与控制字符。
     // 有些发送方（如 kwrited 转发的 wall 广播）会把终端调色序列塞进正文，

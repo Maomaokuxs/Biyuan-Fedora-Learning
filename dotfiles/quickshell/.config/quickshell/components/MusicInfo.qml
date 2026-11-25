@@ -78,7 +78,8 @@ Rectangle {
     property bool vertical: false
     property real fixedWidth: 190
     property real contentW: vertical ? UiState.tileW : (fixedWidth > 0 ? fixedWidth : row.implicitWidth + 20)
-    property real contentH: vertical ? vCol.implicitHeight + 6 : 32
+    // 竖屏才参与全栏比例缩放；横屏 Row（封面 24、歌名 70、字 12/13/14）不动。
+    property real contentH: vertical ? vCol.implicitHeight + 6 * UiState.uiScale : 32
     property string trackTitle: (root.player && root.player.trackTitle) || ""
     property real animW: shown ? contentW : 0
     property real animH: shown ? contentH : 0
@@ -289,11 +290,11 @@ Rectangle {
     Column {
         id: vCol
         anchors.centerIn: parent
-        spacing: 3
+        spacing: 3 * UiState.uiScale
         visible: root.vertical
         Rectangle {
-            width: 24; height: 24
-            radius: 7
+            width: 24 * UiState.uiScale; height: 24 * UiState.uiScale
+            radius: 7 * UiState.uiScale
             color: "transparent"
             clip: true
             anchors.horizontalCenter: parent.horizontalCenter
@@ -310,20 +311,20 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 text: "♪"
-                font.pixelSize: 14
+                font.pixelSize: 14 * UiState.uiScale
                 color: mouse.containsMouse ? root.normalBg : root.normalFg
                 visible: !root.player || !root.player.trackArtUrl
             }
         }
         Item {
             id: vPlayWrap
-            width: 24; height: 24
+            width: 24 * UiState.uiScale; height: 24 * UiState.uiScale
             anchors.horizontalCenter: parent.horizontalCenter
             property bool hovered: false
             Rectangle {
                 anchors.centerIn: parent
-                width: 24; height: 24
-                radius: 12
+                width: 24 * UiState.uiScale; height: 24 * UiState.uiScale
+                radius: 12 * UiState.uiScale
                 color: mouse.containsMouse ? root.normalBg : root.normalFg
                 opacity: vPlayWrap.hovered ? 0.9 : 1
             }
@@ -331,7 +332,7 @@ Rectangle {
                 anchors.centerIn: parent
                 text: (root.player && root.player.isPlaying) ? Icons.pause : Icons.play
                 font.family: "JetBrainsMono Nerd Font"
-                font.pixelSize: 14
+                font.pixelSize: 14 * UiState.uiScale
                 font.bold: true
                 color: mouse.containsMouse ? root.normalFg : root.normalBg
                 horizontalAlignment: Text.AlignHCenter
@@ -363,7 +364,7 @@ Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.trackTitle
             font.family: "JetBrainsMono Nerd Font"
-            font.pixelSize: 10
+            font.pixelSize: 10 * UiState.uiScale
             color: mouse.containsMouse ? root.normalBg : root.normalFg
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
