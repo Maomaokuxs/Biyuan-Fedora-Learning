@@ -15,8 +15,10 @@ COUNT=${COUNT:-0}
 # 重排成与原来一致的「包名.架构 版本 仓库」格式，供 tooltip 与内核判断用
 UPDATE_LIST=$(echo "$UPGRADE_OUT" | awk '/^Upgrading:/ {in_up=1; next} /^[^ ]/ && in_up {in_up=0} in_up && /^ [^ ]/ {print $1 "." $2 " " $3 " " $4}' || true)
 
-# 2. 判断内核更新
-KERNEL_UPDATE=$(echo "$UPDATE_LIST" | grep -i "kernel")
+# 2. 判断内核更新：只认真正的内核包（kernel/kernel-core/kernel-modules
+# 系列/kernel-devel）。之前 grep -i "kernel" 是子串匹配，
+# libreport-plugin-kerneloops、kernel-srpm-macros 这类包也会误触发。
+KERNEL_UPDATE=$(echo "$UPDATE_LIST" | awk '{print $1}' | grep -E '^kernel(-core|-modules(-core|-extra)?|-devel|-debug(-core|-modules(-core|-extra)?)?)?\.')
 
 # 3. 渲染逻辑：>50 才闪烁（many），其余 normal/kernel 不闪
 if [ "$COUNT" -gt 50 ]; then
