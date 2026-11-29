@@ -759,8 +759,8 @@ ShellRoot {
         }
     }
 
-    // 控制中心 overlay：标签页 + 滑杆 + 开关（rofi 做不了的三件套）。
-    // 锚 pill 中心，左右缘钳制（VizCard 同款：直接下标 + Math 钳位，不包方法）。
+    // 控制中心 overlay（Reddit 风格，居中弹窗）：点时钟打开。
+    // 880×620 居中窗口（组件内黑金配色，圆角 22），与壁纸选择器同款居中算法。
     Variants {
         model: Quickshell.screens
         PanelWindow {
@@ -770,18 +770,21 @@ ShellRoot {
 
             Theme { id: ccTheme }
 
-            anchors { top: Comp.UiState.barDirection !== "bottom"; bottom: Comp.UiState.barDirection === "bottom"; left: true }
-            margins { top: Comp.UiState.barDirection === "bottom" ? 0 : 52; bottom: Comp.UiState.barDirection === "bottom" ? 52 : 0; left: Math.max(0, Math.min(((Comp.UiState.anchorMap[Comp.UiState.popupGeom.cc.anchor] || {})[modelData.name] || 0) - Comp.UiState.popupGeom.cc.w / 2, (modelData.width || 99999) - Comp.UiState.popupGeom.cc.w)) }
-            implicitWidth: 460
-            implicitHeight: 470
+            property real winW: Math.min(880, (modelData.width || 880) * 0.92)
+            property real winH: Math.min(620, (modelData.height || 620) * 0.9)
+            anchors { top: true; left: true }
+            margins { top: ((modelData.height || 620) - winH) / 2; left: ((modelData.width || 880) - winW) / 2 }
+            implicitWidth: winW
+            implicitHeight: winH
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-            Comp.ControlCenter {
+            Comp.RedditControlCenter {
                 anchors.fill: parent
                 theme: ccTheme
+                screenName: modelData.name
                 onRequestClose: Comp.UiState.ccOpen = false
             }
         }
