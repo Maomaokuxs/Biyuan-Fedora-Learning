@@ -7,7 +7,23 @@
 # 计数直接读交易摘要里的「Upgrading: N packages」，清单取 Upgrading 段的新包行。
 # --assumeno 只模拟、不安装；LC_ALL=C 强制英文输出，解析不随系统语言变；
 # --color=never 去掉 ANSI 颜色码；--refresh 强制刷元数据，免得读旧缓存漏数（与 up 对不上）。干跑约 6 秒。
-UPGRADE_OUT=$(LC_ALL=C dnf upgrade --refresh --assumeno --color=never 2>/dev/null || true)
+# 启动那次必须刷成功：dnf 可能被锁（dnf-makecache 在跑）或网络未就绪，单次跑失败
+# 就重试。成功标志是 dnf 退出码为 0 且输出非空（有更新时含 Upgrading 行，无更新
+# 时为 "Nothing to do"）。5 次都失败则不输出（QML 见空不更新旧文案，不谎报 0），
+# 等 60 秒后的补刷或下次轮询再试。
+UPGRADE_OUT=""
+for attempt in 1 2 3 4 5; do
+    UPGRADE_OUT=$(LC_ALL=C timeout 30 dnf upgrade --refresh --assumeno --color=never 2>/dev/null)
+    rc=$?
+    if [ $rc -eq 0 ] && [ -n "$UPGRADE_OUT" ]; then
+        break
+    fi
+    UPGRADE_OUT=""
+    [ "$attempt" -lt 5 ] && sleep 10
+done
+if [ -z "$UPGRADE_OUT" ]; then
+    exit 0
+fi
 # 计数：交易摘要里的 Upgrading 行（无更新时没有这一行，COUNT 默认为 0）
 COUNT=$(echo "$UPGRADE_OUT" | awk '/^ Upgrading:/ {print $2; exit}')
 COUNT=${COUNT:-0}

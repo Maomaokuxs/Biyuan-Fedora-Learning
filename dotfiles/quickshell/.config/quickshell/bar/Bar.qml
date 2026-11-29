@@ -507,6 +507,16 @@ Item {
         // 启动时强制刷一次更新胶囊：只靠 ScriptPill 的 triggeredOnStart 不可靠，
         // 布局定案是栏就绪的点，在此补刷一次；之后仍按 pollInterval（6h）轮询。
         updatesPill.refresh();
+        startupRetryTimer.start();
+    }
+    // 启动补刷：布局定案后 60 秒再刷一次更新胶囊。第一次若因网络未就绪/dnf 锁
+    // 失败，60 秒后两者都好了，补刷能纠回来；第一次成了，补刷只是再确认一遍。
+    // 只跑一次，不改 6 小时轮询。
+    Timer {
+        id: startupRetryTimer
+        interval: 60000
+        repeat: false
+        onTriggered: updatesPill.refresh()
     }
     function registerStowSlot(idx, item) {
         var a = root.stowSlotItems;
