@@ -12,6 +12,7 @@ Item {
     // 面板是否打开（由 shell 传入 UiState.ccOpen）：驱动 NotchLayer 式进出动画。
     // 时钟是环境元素（居中召唤），面板从正中长出、不横向滑移（origin 0）。
     property bool active: false
+    onActiveChanged: { if (active) barDetect.detect(); }
 
     // Reddit 配色（固定）
     property color redditBg: "#0b0b0b"
@@ -272,6 +273,37 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             x: parent.isOn ? parent.width - 19 : 3
             Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+        }
+    }
+
+    // ---- 顶栏切换后端（旧版顶栏页独有）：检测当前栏 + 切换入口 ----
+    Item {
+        id: barDetect
+        property string current: ""
+        function detect() { barDetectProc.running = true; }
+        function launch(id) {
+            if (id === "waybar") {
+                Exec.sh("pkill -x quickshell; pkill waybar 2>/dev/null; pkill cava 2>/dev/null; waybar & disown");
+            } else {
+                Exec.sh("bash " + Quickshell.shellDir + "/styles/qs-switch.sh " + id);
+            }
+        }
+        Component.onCompleted: barDetect.detect()
+        Process {
+            id: barDetectProc
+            command: ["bash", "-c", "pgrep -x waybar >/dev/null && echo WAYBAR || pgrep -af '^quickshell -p' | head -n 1"]
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    var t = String(text).trim();
+                    if (t === "WAYBAR") { barDetect.current = "waybar"; return; }
+                    var m = /-p (\S+)/.exec(t);
+                    if (m) {
+                        var d = m[1];
+                        if (d === Quickshell.shellDir) barDetect.current = "default";
+                        else barDetect.current = d.split("/").pop();
+                    }
+                }
+            }
         }
     }
 
@@ -729,6 +761,149 @@ Item {
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    // 主题行（旧版主题页独有）：昼夜切换 + 随机壁纸 + 壁纸库
+                    Row {
+                        width: parent.width
+                        spacing: 14
+                        Rectangle {
+                            width: (parent.width - 28) / 3; height: 64; radius: 16
+                            color: root.redditCard
+                            Row {
+                                anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                                spacing: 8
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "昼夜"; font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: root.redditFg }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: BarState.themeT !== "" ? BarState.themeT : "…"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                Item { width: 1; height: 1 }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "切换"; font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditGold }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Exec.sh("bash " + Quickshell.env("HOME") + "/.config/niri/scripts/toggle-theme.sh") }
+                        }
+                        Rectangle {
+                            width: (parent.width - 28) / 3; height: 64; radius: 16
+                            color: root.redditCard
+                            Row {
+                                anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                                spacing: 8
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "壁纸"; font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: root.redditFg }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "随机一张"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Exec.sh("bash " + Quickshell.env("HOME") + "/.config/niri/scripts/wallpaper.sh") }
+                        }
+                        Rectangle {
+                            width: (parent.width - 28) / 3; height: 64; radius: 16
+                            color: root.redditCard
+                            Row {
+                                anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                                spacing: 8
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "图库"; font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: root.redditFg }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "waypaper 挑选"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Exec.sh("waypaper & disown") }
+                        }
+                    }
+                    // 顶栏切换行（旧版顶栏页独有）：waybar / default / duo
+                    Rectangle {
+                        width: parent.width; height: 64; radius: 16
+                        color: root.redditCard
+                        Row {
+                            anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                            spacing: 8
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "顶栏"; font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: root.redditFg }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: barDetect.current === "" ? "当前：…" : "当前：" + barDetect.current; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                            Item { width: 1; height: 1 }
+                            Repeater {
+                                model: ["waybar", "default", "duo"]
+                                Rectangle {
+                                    required property string modelData
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 72; height: 32; radius: 9
+                                    color: barDetect.current === modelData ? root.redditGold : "transparent"
+                                    border.width: 1
+                                    border.color: barDetect.current === modelData ? "transparent" : root.redditBorder
+                                    Text { anchors.centerIn: parent; text: parent.modelData; font.family: root.theme.fontFamily; font.pixelSize: 12; color: barDetect.current === parent.modelData ? root.redditBg : root.redditFg }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: barDetect.launch(parent.modelData) }
+                                }
+                            }
+                        }
+                    }
+                    // 音律行（旧版音律页独有）：律动 / 声谱 / 关闭
+                    Row {
+                        width: parent.width
+                        spacing: 14
+                        Rectangle {
+                            width: (parent.width - 28) / 3; height: 64; radius: 16
+                            color: UiState.vizEffect === "dance" ? root.redditGold : root.redditCard
+                            border.width: 1
+                            border.color: UiState.vizEffect === "dance" ? "transparent" : root.redditBorder
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 2
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "律动"; font.family: root.theme.fontFamily; font.pixelSize: 13; font.bold: true; color: UiState.vizEffect === "dance" ? root.redditBg : root.redditFg }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "跟响度走"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: UiState.vizEffect === "dance" ? root.redditBg : root.redditMuted }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { UiState.vizEffect = "dance"; UiState.vizEffectAutoOff = false; Exec.sh("printf 'dance' > " + Quickshell.env("HOME") + "/.cache/by-mgr/qs-vizeffect"); } }
+                        }
+                        Rectangle {
+                            width: (parent.width - 28) / 3; height: 64; radius: 16
+                            color: UiState.vizEffect === "spectrum" ? root.redditGold : root.redditCard
+                            border.width: 1
+                            border.color: UiState.vizEffect === "spectrum" ? "transparent" : root.redditBorder
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 2
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "声谱"; font.family: root.theme.fontFamily; font.pixelSize: 13; font.bold: true; color: UiState.vizEffect === "spectrum" ? root.redditBg : root.redditFg }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "直采 FFT"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: UiState.vizEffect === "spectrum" ? root.redditBg : root.redditMuted }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { UiState.vizEffect = "spectrum"; UiState.vizEffectAutoOff = false; Exec.sh("printf 'spectrum' > " + Quickshell.env("HOME") + "/.cache/by-mgr/qs-vizeffect"); } }
+                        }
+                        Rectangle {
+                            width: (parent.width - 28) / 3; height: 64; radius: 16
+                            color: UiState.vizEffect === "off" ? root.redditGold : root.redditCard
+                            border.width: 1
+                            border.color: UiState.vizEffect === "off" ? "transparent" : root.redditBorder
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 2
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "关闭"; font.family: root.theme.fontFamily; font.pixelSize: 13; font.bold: true; color: UiState.vizEffect === "off" ? root.redditBg : root.redditFg }
+                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "静默基线"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: UiState.vizEffect === "off" ? root.redditBg : root.redditMuted }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { UiState.vizEffect = "off"; UiState.vizEffectAutoOff = false; Exec.sh("printf 'off' > " + Quickshell.env("HOME") + "/.cache/by-mgr/qs-vizeffect"); } }
+                        }
+                    }
+                    // 音乐行（旧版音乐页独有，滑杆已在新版有）：音乐模块 + 播放键/歌词显隐
+                    Row {
+                        width: parent.width
+                        spacing: 14
+                        Rectangle {
+                            width: (parent.width - 14) / 2; height: 64; radius: 16
+                            color: BarState.flagM ? root.redditCard : root.redditGold
+                            border.width: 1
+                            border.color: BarState.flagM ? root.redditBorder : "transparent"
+                            Row {
+                                anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                                spacing: 8
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "音乐模块"; font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: BarState.flagM ? root.redditFg : root.redditBg }
+                                Item { width: 1; height: 1 }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: BarState.flagM ? "已隐藏" : "显示中"; font.family: root.theme.fontFamily; font.pixelSize: 12; color: BarState.flagM ? root.redditMuted : root.redditBg }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Exec.sh("bash " + Exec.commonDir + "/toggle-music.sh"); BarState.refresh(); } }
+                        }
+                        Rectangle {
+                            width: (parent.width - 14) / 2; height: 64; radius: 16
+                            color: BarState.flagT ? root.redditCard : root.redditGold
+                            border.width: 1
+                            border.color: BarState.flagT ? root.redditBorder : "transparent"
+                            Row {
+                                anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                                spacing: 8
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "播放键/歌词"; font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: BarState.flagT ? root.redditFg : root.redditBg }
+                                Item { width: 1; height: 1 }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: BarState.flagT ? "已隐藏" : "显示中"; font.family: root.theme.fontFamily; font.pixelSize: 12; color: BarState.flagT ? root.redditMuted : root.redditBg }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { Exec.sh("bash " + Exec.commonDir + "/toggle-music-tail.sh"); BarState.refresh(); } }
                         }
                     }
                 }
