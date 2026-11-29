@@ -9,6 +9,9 @@ Item {
     property var theme
     property string screenName: ""
     signal requestClose
+    // 面板是否打开（由 shell 传入 UiState.ccOpen）：驱动 NotchLayer 式进出动画。
+    // 时钟是环境元素（居中召唤），面板从正中长出、不横向滑移（origin 0）。
+    property bool active: false
 
     // Reddit 配色（固定）
     property color redditBg: "#0b0b0b"
@@ -272,432 +275,458 @@ Item {
         }
     }
 
-    // ---- 外壳 ----
-    Rectangle {
+    // ---- 进出动画层（仿 diegomalagrida NotchLayer） ----
+    // 不透明度走贝塞尔（进 210ms OutCubic，出 110ms InQuad）；缩放与下坠走弹簧
+    // （spring 4.0 / damping 0.42）；面板从顶部长出（transformOrigin Top），
+    // 关闭时先淡出再隐藏（visible 跟 opacity 走），所以退出也有动画。
+    Item {
+        id: animWrap
         anchors.fill: parent
-        radius: 22
-        color: root.redditBg
-        border.color: root.redditBorder
-        border.width: 1
-        clip: true
+        visible: opacity > 0.01
+        transformOrigin: Item.Top
 
-        // 关闭按钮（右上角）
-        Text {
-            anchors { right: parent.right; top: parent.top; rightMargin: 16; topMargin: 12 }
-            text: "✕"
-            font.pixelSize: 13
-            color: root.redditMuted
-            MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: root.requestClose() }
+        opacity: root.active ? 1 : 0
+        Behavior on opacity {
+            NumberAnimation { duration: root.active ? 210 : 110; easing.type: root.active ? Easing.OutCubic : Easing.InQuad }
         }
 
-        Row {
-            anchors { fill: parent; margins: 20 }
-            spacing: 16
+        scale: root.active ? 1 : 0.92
+        Behavior on scale {
+            SpringAnimation { spring: 4.0; damping: 0.42; epsilon: 0.001 }
+        }
 
-            // ============ 左侧竖图标栏 ============
-            Column {
-                width: 48
-                height: parent.height
-                spacing: 22
-                // 启动器
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "\uf009"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
-                    MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: Exec.sh("rofi -show drun") }
-                }
-                // 工作区总览
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "\uf2d0"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
-                    MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: Exec.sh("niri msg action toggle-overview") }
-                }
-                // Wi-Fi
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "\uf1eb"; font.family: root.theme.fontFamily; font.pixelSize: 20
-                    color: toggles.wifiOn ? "#4ade80" : root.redditFg
-                    MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: toggles.toggleWifi(!toggles.wifiOn) }
-                }
-                // 音量（点按静音）
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: volSink.muted ? "\uf6a9" : "\uf028"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
-                    MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: { Exec.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]); volSink.refresh(); } }
-                }
-                // 显示器（亮度面板占位，无动作）
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "\uf108"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
-                }
-                // 通知
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "\uf0f3"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
-                    MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: UiState.toggleNotif(root.screenName) }
-                }
-                Item { width: 1; height: 1 }
-                // 设置（边栏）
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "\uf013"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
-                    MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: UiState.toggleSidebar(root.screenName) }
-                }
-                // 电源
-                Text {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: "\uf011"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
-                    MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: Exec.sh("bash ~/.config/rofi/scripts/powermenu.sh") }
-                }
+        property real drop: root.active ? 0 : -16
+        Behavior on drop {
+            SpringAnimation { spring: 4.0; damping: 0.42; epsilon: 0.25 }
+        }
+        transform: Translate { y: animWrap.drop }
+        // ---- 外壳 ----
+        Rectangle {
+            anchors.fill: parent
+            radius: 22
+            color: root.redditBg
+            border.color: root.redditBorder
+            border.width: 1
+            clip: true
+
+            // 关闭按钮（右上角）
+            Text {
+                anchors { right: parent.right; top: parent.top; rightMargin: 16; topMargin: 12 }
+                text: "✕"
+                font.pixelSize: 13
+                color: root.redditMuted
+                MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: root.requestClose() }
             }
 
-            // ============ 右侧主内容（单列：顶行双列 + 开关双列 + 通知 + 统计） ============
-            Column {
-                id: mainCol
-                width: parent.width - 48 - 16
-                height: parent.height
-                spacing: 14
+            Row {
+                anchors { fill: parent; margins: 20 }
+                spacing: 16
 
-                // 顶行：时钟大卡（左） + Sound/Brightness（右上下叠）
-                Row {
-                    width: parent.width
+                // ============ 左侧竖图标栏 ============
+                Column {
+                    width: 48
+                    height: parent.height
+                    spacing: 22
+                    // 启动器
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "\uf009"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
+                        MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: Exec.sh("rofi -show drun") }
+                    }
+                    // 工作区总览
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "\uf2d0"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
+                        MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: Exec.sh("niri msg action toggle-overview") }
+                    }
+                    // Wi-Fi
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "\uf1eb"; font.family: root.theme.fontFamily; font.pixelSize: 20
+                        color: toggles.wifiOn ? "#4ade80" : root.redditFg
+                        MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: toggles.toggleWifi(!toggles.wifiOn) }
+                    }
+                    // 音量（点按静音）
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: volSink.muted ? "\uf6a9" : "\uf028"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
+                        MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: { Exec.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]); volSink.refresh(); } }
+                    }
+                    // 显示器（亮度面板占位，无动作）
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "\uf108"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
+                    }
+                    // 通知
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "\uf0f3"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
+                        MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: UiState.toggleNotif(root.screenName) }
+                    }
+                    Item { width: 1; height: 1 }
+                    // 设置（边栏）
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "\uf013"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
+                        MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: UiState.toggleSidebar(root.screenName) }
+                    }
+                    // 电源
+                    Text {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "\uf011"; font.family: root.theme.fontFamily; font.pixelSize: 20; color: root.redditFg
+                        MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: Exec.sh("bash ~/.config/rofi/scripts/powermenu.sh") }
+                    }
+                }
+
+                // ============ 右侧主内容（单列：顶行双列 + 开关双列 + 通知 + 统计） ============
+                Column {
+                    id: mainCol
+                    width: parent.width - 48 - 16
+                    height: parent.height
                     spacing: 14
-                    // 时钟大卡
+
+                    // 顶行：时钟大卡（左） + Sound/Brightness（右上下叠）
+                    Row {
+                        width: parent.width
+                        spacing: 14
+                        // 时钟大卡
+                        Rectangle {
+                            width: (parent.width - 14) / 2; height: 188; radius: 16
+                            color: root.redditCard
+                            Column {
+                                anchors.centerIn: parent
+                                spacing: 4
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: root.clockDateStr()
+                                    font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditMuted
+                                }
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: root.clockTimeStr()
+                                    font.family: "Noto Serif"; font.pixelSize: 72; font.bold: true
+                                    color: root.redditGold
+                                }
+                                Text {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    text: root.clockAmPm()
+                                    font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditFg
+                                    font.letterSpacing: 4
+                                }
+                            }
+                        }
+                        // 右列：Sound + Brightness 上下叠
+                        Column {
+                            width: (parent.width - 14) / 2; height: 188
+                            spacing: 14
+                            // Sound
+                            Rectangle {
+                                width: parent.width; height: 87; radius: 16
+                                color: root.redditCard
+                                Column {
+                                    anchors { fill: parent; margins: 14 }
+                                    spacing: 10
+                                    Row {
+                                        width: parent.width
+                                        spacing: 10
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: volSink.muted ? "\uf6a9" : (volSink.vol <= 0 ? "\uf026" : volSink.vol < 0.6 ? "\uf027" : "\uf028")
+                                            font.pixelSize: 18; font.family: root.theme.fontFamily; color: root.redditFg
+                                        }
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "Sound"
+                                            font.pixelSize: 14; font.family: root.theme.fontFamily; color: root.redditFg
+                                        }
+                                        Item { width: 1; height: 1 }
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: volSink.muted ? "静音" : Math.round(volSink.vol * 100) + "%"
+                                            font.pixelSize: 13; font.family: root.theme.fontFamily; color: root.redditFg
+                                        }
+                                    }
+                                    SliderBar {
+                                        width: parent.width
+                                        theme: ({ fg: root.redditGold, muted: root.redditTrack })
+                                        value01: volSink.vol
+                                        onMoved: ratio => volSink.setVol(ratio, false)
+                                        onReleased: ratio => volSink.setVol(ratio, true)
+                                    }
+                                }
+                            }
+                            // Brightness
+                            Rectangle {
+                                width: parent.width; height: 87; radius: 16
+                                color: root.redditCard
+                                Column {
+                                    anchors { fill: parent; margins: 14 }
+                                    spacing: 10
+                                    Row {
+                                        width: parent.width
+                                        spacing: 10
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: briState.pct < 34 ? "󰃞" : (briState.pct < 67 ? "󰃟" : "󰃠")
+                                            font.pixelSize: 18; font.family: root.theme.fontFamily; color: root.redditFg
+                                        }
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: "Brightness"
+                                            font.pixelSize: 14; font.family: root.theme.fontFamily; color: root.redditFg
+                                        }
+                                        Item { width: 1; height: 1 }
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: briState.pct + "%"
+                                            font.pixelSize: 13; font.family: root.theme.fontFamily; color: root.redditFg
+                                        }
+                                    }
+                                    SliderBar {
+                                        width: parent.width
+                                        theme: ({ fg: root.redditGold, muted: root.redditTrack })
+                                        value01: briState.pct / 100
+                                        enabled: !briState.busy
+                                        onMoved: ratio => { briState.pct = Math.round(ratio * 100); }
+                                        onReleased: ratio => { briState.pct = Math.round(ratio * 100); briState.commit(briState.pct); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // Network + Bluetooth
+                    Row {
+                        width: parent.width
+                        spacing: 14
+                        // Network
+                        Rectangle {
+                            width: (parent.width - 14) / 2; height: 64; radius: 16
+                            color: root.redditCard
+                            Row {
+                                anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                                spacing: 10
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "\uf1eb"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                    color: toggles.wifiOn ? "#4ade80" : root.redditMuted
+                                }
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 2
+                                    Text { text: "Network"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
+                                    Text { text: toggles.wifiOn ? "Wireless" : "Off"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                }
+                                Item { width: 1; height: 1 }
+                                ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.wifiOn }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: toggles.toggleWifi(!toggles.wifiOn) }
+                        }
+                        // Bluetooth
+                        Rectangle {
+                            width: (parent.width - 14) / 2; height: 64; radius: 16
+                            color: root.redditCard
+                            Row {
+                                anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                                spacing: 10
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "\uf294"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                    color: toggles.btOn ? "#60a5fa" : root.redditMuted
+                                }
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 2
+                                    Text { text: "Bluetooth"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
+                                    Text { text: toggles.btOn ? "On" : "No Devices"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                }
+                                Item { width: 1; height: 1 }
+                                ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.btOn }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: toggles.toggleBt(!toggles.btOn) }
+                        }
+                    }
+                    // Nightlight + Solitude
+                    Row {
+                        width: parent.width
+                        spacing: 14
+                        // Nightlight
+                        Rectangle {
+                            width: (parent.width - 14) / 2; height: 64; radius: 16
+                            color: root.redditCard
+                            Row {
+                                anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                                spacing: 10
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "\uf186"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                    color: toggles.eyeOn ? "#f472b6" : root.redditMuted
+                                }
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 2
+                                    Text { text: "Nightlight"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
+                                    Text { text: toggles.eyeOn ? "Active" : "Inactive"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                }
+                                Item { width: 1; height: 1 }
+                                ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.eyeOn }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: toggles.toggleEye(!toggles.eyeOn) }
+                        }
+                        // Solitude（勿扰）
+                        Rectangle {
+                            width: (parent.width - 14) / 2; height: 64; radius: 16
+                            color: root.redditCard
+                            Row {
+                                anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                                spacing: 10
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "\uf06e"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                    color: toggles.dndOn ? "#f87171" : root.redditMuted
+                                }
+                                Column {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 2
+                                    Text { text: "Solitude"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
+                                    Text { text: toggles.dndOn ? "Active" : "Inactive"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                }
+                                Item { width: 1; height: 1 }
+                                ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.dndOn }
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: toggles.toggleDnd(!toggles.dndOn) }
+                        }
+                    }
+                    // Notifications（通栏）
                     Rectangle {
-                        width: (parent.width - 14) / 2; height: 188; radius: 16
+                        width: parent.width; height: 110; radius: 16
                         color: root.redditCard
                         Column {
-                            anchors.centerIn: parent
-                            spacing: 4
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: root.clockDateStr()
-                                font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditMuted
-                            }
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: root.clockTimeStr()
-                                font.family: "Noto Serif"; font.pixelSize: 72; font.bold: true
-                                color: root.redditGold
-                            }
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: root.clockAmPm()
-                                font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditFg
-                                font.letterSpacing: 4
-                            }
-                        }
-                    }
-                    // 右列：Sound + Brightness 上下叠
-                    Column {
-                        width: (parent.width - 14) / 2; height: 188
-                        spacing: 14
-                        // Sound
-                        Rectangle {
-                            width: parent.width; height: 87; radius: 16
-                            color: root.redditCard
-                            Column {
-                                anchors { fill: parent; margins: 14 }
-                                spacing: 10
-                                Row {
-                                    width: parent.width
-                                    spacing: 10
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: volSink.muted ? "\uf6a9" : (volSink.vol <= 0 ? "\uf026" : volSink.vol < 0.6 ? "\uf027" : "\uf028")
-                                        font.pixelSize: 18; font.family: root.theme.fontFamily; color: root.redditFg
-                                    }
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "Sound"
-                                        font.pixelSize: 14; font.family: root.theme.fontFamily; color: root.redditFg
-                                    }
-                                    Item { width: 1; height: 1 }
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: volSink.muted ? "静音" : Math.round(volSink.vol * 100) + "%"
-                                        font.pixelSize: 13; font.family: root.theme.fontFamily; color: root.redditFg
-                                    }
-                                }
-                                SliderBar {
-                                    width: parent.width
-                                    theme: ({ fg: root.redditGold, muted: root.redditTrack })
-                                    value01: volSink.vol
-                                    onMoved: ratio => volSink.setVol(ratio, false)
-                                    onReleased: ratio => volSink.setVol(ratio, true)
-                                }
-                            }
-                        }
-                        // Brightness
-                        Rectangle {
-                            width: parent.width; height: 87; radius: 16
-                            color: root.redditCard
-                            Column {
-                                anchors { fill: parent; margins: 14 }
-                                spacing: 10
-                                Row {
-                                    width: parent.width
-                                    spacing: 10
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: briState.pct < 34 ? "󰃞" : (briState.pct < 67 ? "󰃟" : "󰃠")
-                                        font.pixelSize: 18; font.family: root.theme.fontFamily; color: root.redditFg
-                                    }
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "Brightness"
-                                        font.pixelSize: 14; font.family: root.theme.fontFamily; color: root.redditFg
-                                    }
-                                    Item { width: 1; height: 1 }
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: briState.pct + "%"
-                                        font.pixelSize: 13; font.family: root.theme.fontFamily; color: root.redditFg
-                                    }
-                                }
-                                SliderBar {
-                                    width: parent.width
-                                    theme: ({ fg: root.redditGold, muted: root.redditTrack })
-                                    value01: briState.pct / 100
-                                    enabled: !briState.busy
-                                    onMoved: ratio => { briState.pct = Math.round(ratio * 100); }
-                                    onReleased: ratio => { briState.pct = Math.round(ratio * 100); briState.commit(briState.pct); }
-                                }
-                            }
-                        }
-                    }
-                }
-                // Network + Bluetooth
-                Row {
-                    width: parent.width
-                    spacing: 14
-                    // Network
-                    Rectangle {
-                        width: (parent.width - 14) / 2; height: 64; radius: 16
-                        color: root.redditCard
-                        Row {
-                            anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                            anchors { fill: parent; margins: 14 }
                             spacing: 10
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "\uf1eb"; font.family: root.theme.fontFamily; font.pixelSize: 22
-                                color: toggles.wifiOn ? "#4ade80" : root.redditMuted
-                            }
-                            Column {
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 2
-                                Text { text: "Network"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
-                                Text { text: toggles.wifiOn ? "Wireless" : "Off"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
-                            }
-                            Item { width: 1; height: 1 }
-                            ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.wifiOn }
-                        }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: toggles.toggleWifi(!toggles.wifiOn) }
-                    }
-                    // Bluetooth
-                    Rectangle {
-                        width: (parent.width - 14) / 2; height: 64; radius: 16
-                        color: root.redditCard
-                        Row {
-                            anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
-                            spacing: 10
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "\uf294"; font.family: root.theme.fontFamily; font.pixelSize: 22
-                                color: toggles.btOn ? "#60a5fa" : root.redditMuted
-                            }
-                            Column {
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 2
-                                Text { text: "Bluetooth"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
-                                Text { text: toggles.btOn ? "On" : "No Devices"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
-                            }
-                            Item { width: 1; height: 1 }
-                            ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.btOn }
-                        }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: toggles.toggleBt(!toggles.btOn) }
-                    }
-                }
-                // Nightlight + Solitude
-                Row {
-                    width: parent.width
-                    spacing: 14
-                    // Nightlight
-                    Rectangle {
-                        width: (parent.width - 14) / 2; height: 64; radius: 16
-                        color: root.redditCard
-                        Row {
-                            anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
-                            spacing: 10
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "\uf186"; font.family: root.theme.fontFamily; font.pixelSize: 22
-                                color: toggles.eyeOn ? "#f472b6" : root.redditMuted
-                            }
-                            Column {
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 2
-                                Text { text: "Nightlight"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
-                                Text { text: toggles.eyeOn ? "Active" : "Inactive"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
-                            }
-                            Item { width: 1; height: 1 }
-                            ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.eyeOn }
-                        }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: toggles.toggleEye(!toggles.eyeOn) }
-                    }
-                    // Solitude（勿扰）
-                    Rectangle {
-                        width: (parent.width - 14) / 2; height: 64; radius: 16
-                        color: root.redditCard
-                        Row {
-                            anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
-                            spacing: 10
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "\uf06e"; font.family: root.theme.fontFamily; font.pixelSize: 22
-                                color: toggles.dndOn ? "#f87171" : root.redditMuted
-                            }
-                            Column {
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 2
-                                Text { text: "Solitude"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
-                                Text { text: toggles.dndOn ? "Active" : "Inactive"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
-                            }
-                            Item { width: 1; height: 1 }
-                            ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.dndOn }
-                        }
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: toggles.toggleDnd(!toggles.dndOn) }
-                    }
-                }
-                // Notifications（通栏）
-                Rectangle {
-                    width: parent.width; height: 110; radius: 16
-                    color: root.redditCard
-                    Column {
-                        anchors { fill: parent; margins: 14 }
-                        spacing: 10
-                        Row {
-                            width: parent.width
-                            spacing: 8
-                            Text { text: "\uf0f3"; font.family: root.theme.fontFamily; font.pixelSize: 16; color: root.redditGold; anchors.verticalCenter: parent.verticalCenter }
-                            Text {
-                                text: "Notifications"
-                                font.family: "Noto Serif"; font.pixelSize: 16; font.bold: true; color: root.redditFg
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-                            Rectangle {
-                                visible: Notifs.history.length > 0
-                                anchors.verticalCenter: parent.verticalCenter
-                                radius: 9; color: "#e5484d"
-                                width: notifBadge.implicitWidth + 14; height: 18
+                            Row {
+                                width: parent.width
+                                spacing: 8
+                                Text { text: "\uf0f3"; font.family: root.theme.fontFamily; font.pixelSize: 16; color: root.redditGold; anchors.verticalCenter: parent.verticalCenter }
                                 Text {
-                                    id: notifBadge
-                                    anchors.centerIn: parent
-                                    text: Notifs.history.length + " 条"
-                                    font.family: root.theme.fontFamily; font.pixelSize: 11; color: "#ffffff"
+                                    text: "Notifications"
+                                    font.family: "Noto Serif"; font.pixelSize: 16; font.bold: true; color: root.redditFg
+                                    anchors.verticalCenter: parent.verticalCenter
+                                }
+                                Rectangle {
+                                    visible: Notifs.history.length > 0
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    radius: 9; color: "#e5484d"
+                                    width: notifBadge.implicitWidth + 14; height: 18
+                                    Text {
+                                        id: notifBadge
+                                        anchors.centerIn: parent
+                                        text: Notifs.history.length + " 条"
+                                        font.family: root.theme.fontFamily; font.pixelSize: 11; color: "#ffffff"
+                                    }
+                                }
+                                Item { width: 1; height: 1 }
+                                Text {
+                                    text: "清空"; font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditMuted
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: Notifs.clearHistory() }
                                 }
                             }
-                            Item { width: 1; height: 1 }
                             Text {
-                                text: "清空"; font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditMuted
-                                anchors.verticalCenter: parent.verticalCenter
-                                MouseArea { anchors.fill: parent; anchors.margins: -6; onClicked: Notifs.clearHistory() }
+                                visible: Notifs.history.length === 0
+                                width: parent.width; text: "暂无通知"
+                                font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditMuted
+                                horizontalAlignment: Text.AlignHCenter
                             }
-                        }
-                        Text {
-                            visible: Notifs.history.length === 0
-                            width: parent.width; text: "暂无通知"
-                            font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditMuted
-                            horizontalAlignment: Text.AlignHCenter
-                        }
-                        Repeater {
-                            model: Notifs.history.slice(0, 1)
-                            Rectangle {
-                                required property var modelData
-                                width: parent.width; height: 36; radius: 12
-                                color: "#101010"
-                                Row {
-                                    anchors { fill: parent; margins: 8 }
-                                    spacing: 10
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: UiState.cleanText(modelData.summary) || "(无标题)"
-                                        font.family: root.theme.fontFamily; font.pixelSize: 13; font.bold: true
-                                        color: root.redditFg; elide: Text.ElideRight
-                                        width: parent.width - 60
-                                    }
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: root.fmtTime(modelData.time)
-                                        font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditMuted
+                            Repeater {
+                                model: Notifs.history.slice(0, 1)
+                                Rectangle {
+                                    required property var modelData
+                                    width: parent.width; height: 36; radius: 12
+                                    color: "#101010"
+                                    Row {
+                                        anchors { fill: parent; margins: 8 }
+                                        spacing: 10
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: UiState.cleanText(modelData.summary) || "(无标题)"
+                                            font.family: root.theme.fontFamily; font.pixelSize: 13; font.bold: true
+                                            color: root.redditFg; elide: Text.ElideRight
+                                            width: parent.width - 60
+                                        }
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            text: root.fmtTime(modelData.time)
+                                            font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditMuted
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-                // 系统状态（通栏统计条）
-                Rectangle {
-                    width: parent.width; height: 84; radius: 16
-                    color: root.redditCard
-                    Row {
-                        anchors { fill: parent; topMargin: 8; bottomMargin: 8 }
-                        Item {
-                            width: parent.width / 3; height: parent.height
-                            Row {
-                                anchors.centerIn: parent
-                                spacing: 8
-                                Canvas {
-                                    id: cpuSpark
-                                    width: 86; height: 44
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    onPaint: root.drawSpark(cpuSpark, statsSource.cpuHist, "#60a5fa", "")
+                    // 系统状态（通栏统计条）
+                    Rectangle {
+                        width: parent.width; height: 84; radius: 16
+                        color: root.redditCard
+                        Row {
+                            anchors { fill: parent; topMargin: 8; bottomMargin: 8 }
+                            Item {
+                                width: parent.width / 3; height: parent.height
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 8
+                                    Canvas {
+                                        id: cpuSpark
+                                        width: 86; height: 44
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        onPaint: root.drawSpark(cpuSpark, statsSource.cpuHist, "#60a5fa", "")
+                                    }
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 1
+                                        Text { text: "CPU"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                        Text { text: statsSource.cpu + "%"; font.family: root.theme.fontFamily; font.pixelSize: 18; font.bold: true; color: "#60a5fa" }
+                                    }
                                 }
-                                Column {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 1
-                                    Text { text: "CPU"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
-                                    Text { text: statsSource.cpu + "%"; font.family: root.theme.fontFamily; font.pixelSize: 18; font.bold: true; color: "#60a5fa" }
-                                }
+                                Rectangle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 1; height: parent.height - 20; color: root.redditBorder }
                             }
-                            Rectangle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 1; height: parent.height - 20; color: root.redditBorder }
-                        }
-                        Item {
-                            width: parent.width / 3; height: parent.height
-                            Row {
-                                anchors.centerIn: parent
-                                spacing: 8
-                                Canvas {
-                                    id: memSpark
-                                    width: 86; height: 44
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    onPaint: root.drawSpark(memSpark, statsSource.memHist, "#f472b6", "rgba(244,114,182,0.18)")
+                            Item {
+                                width: parent.width / 3; height: parent.height
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 8
+                                    Canvas {
+                                        id: memSpark
+                                        width: 86; height: 44
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        onPaint: root.drawSpark(memSpark, statsSource.memHist, "#f472b6", "rgba(244,114,182,0.18)")
+                                    }
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 1
+                                        Text { text: "RAM"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                        Text { text: statsSource.mem + "%"; font.family: root.theme.fontFamily; font.pixelSize: 18; font.bold: true; color: "#f472b6" }
+                                        Text { text: statsSource.memUsed + " / " + statsSource.memTotal + " GB"; font.family: root.theme.fontFamily; font.pixelSize: 10; color: root.redditMuted }
+                                    }
                                 }
-                                Column {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 1
-                                    Text { text: "RAM"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
-                                    Text { text: statsSource.mem + "%"; font.family: root.theme.fontFamily; font.pixelSize: 18; font.bold: true; color: "#f472b6" }
-                                    Text { text: statsSource.memUsed + " / " + statsSource.memTotal + " GB"; font.family: root.theme.fontFamily; font.pixelSize: 10; color: root.redditMuted }
-                                }
+                                Rectangle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 1; height: parent.height - 20; color: root.redditBorder }
                             }
-                            Rectangle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 1; height: parent.height - 20; color: root.redditBorder }
-                        }
-                        Item {
-                            width: parent.width / 3; height: parent.height
-                            Row {
-                                anchors.centerIn: parent
-                                spacing: 8
-                                Canvas {
-                                    id: tempSpark
-                                    width: 86; height: 44
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    onPaint: root.drawSpark(tempSpark, statsSource.tempHist, "#fb923c", "rgba(251,146,60,0.18)")
-                                }
-                                Column {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 1
-                                    Text { text: "TEMP"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
-                                    Text { text: statsSource.temp + "°C"; font.family: root.theme.fontFamily; font.pixelSize: 18; font.bold: true; color: "#fb923c" }
+                            Item {
+                                width: parent.width / 3; height: parent.height
+                                Row {
+                                    anchors.centerIn: parent
+                                    spacing: 8
+                                    Canvas {
+                                        id: tempSpark
+                                        width: 86; height: 44
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        onPaint: root.drawSpark(tempSpark, statsSource.tempHist, "#fb923c", "rgba(251,146,60,0.18)")
+                                    }
+                                    Column {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 1
+                                        Text { text: "TEMP"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                        Text { text: statsSource.temp + "°C"; font.family: root.theme.fontFamily; font.pixelSize: 18; font.bold: true; color: "#fb923c" }
+                                    }
                                 }
                             }
                         }
