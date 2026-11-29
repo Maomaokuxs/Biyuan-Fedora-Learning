@@ -773,7 +773,7 @@ ShellRoot {
             Theme { id: ccTheme }
 
             property real winW: Math.min(880, (modelData.width || 880) * 0.92)
-            property real winH: Math.min(620, (modelData.height || 620) * 0.9)
+            property real winH: Math.min(930, (modelData.height || 930) * 0.9)
             anchors { top: true; left: true }
             margins { top: 48; left: ((modelData.width || 880) - winW) / 2 }
             implicitWidth: winW
