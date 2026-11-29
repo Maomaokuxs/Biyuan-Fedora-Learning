@@ -759,21 +759,23 @@ ShellRoot {
         }
     }
 
-    // 控制中心 overlay（Reddit 风格，居中弹窗）：点时钟打开。
-    // 880×620 居中窗口（组件内黑金配色，圆角 22），与壁纸选择器同款居中算法。
+    // 控制中心 overlay（Reddit 风格，notch 式顶栏悬挂）：点时钟打开。
+    // 仿 diegomalagrida TopShell：窗口常驻（内容自己淡入淡出，退出也有动画），
+    // 面板贴顶栏下方、水平居中（时钟在正中，面板从正中长出），不再居中浮在屏幕中央。
+    // 880×620，顶边离栏 48px。
     Variants {
         model: Quickshell.screens
         PanelWindow {
             required property var modelData
             screen: modelData
-            visible: Comp.UiState.ccOpen && modelData.name === Comp.UiState.ccScreen
+            visible: true
 
             Theme { id: ccTheme }
 
             property real winW: Math.min(880, (modelData.width || 880) * 0.92)
             property real winH: Math.min(620, (modelData.height || 620) * 0.9)
             anchors { top: true; left: true }
-            margins { top: ((modelData.height || 620) - winH) / 2; left: ((modelData.width || 880) - winW) / 2 }
+            margins { top: 48; left: ((modelData.width || 880) - winW) / 2 }
             implicitWidth: winW
             implicitHeight: winH
             color: "transparent"
@@ -785,6 +787,7 @@ ShellRoot {
                 anchors.fill: parent
                 theme: ccTheme
                 screenName: modelData.name
+                active: Comp.UiState.ccOpen && modelData.name === Comp.UiState.ccScreen
                 onRequestClose: Comp.UiState.ccOpen = false
             }
         }
