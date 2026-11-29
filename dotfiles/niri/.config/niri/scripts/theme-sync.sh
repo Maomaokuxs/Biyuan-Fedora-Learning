@@ -445,33 +445,6 @@ echo -e "\033[0;32m调色板生成成功！\033[0m"
 _debug "colors: BG=$BG FG=$FG ACCENT=$ACCENT MUTED=$MUTED"
 echo "   背景: $BG | 文字: $FG | 强调色: $ACCENT | 辅色: $MUTED"
 
-# 生成 KDE 配色方案（跟随昼夜模式显式指定明暗，使 Plasma 与 GNOME 一致，避免 kded 回写 color-scheme）
-# 注意：原图可达 9K，直接喂会拖慢 20 秒+甚至 OOM，先缩到 512px 再喂，并加 20 秒超时
-KDE_MODE="--light"
-$THEME_NIGHT && KDE_MODE="--dark"
-KDE_SMALL=$(mktemp /tmp/by-mgr-kde-XXXXXX.png)
-python3 - "$WORK_SMALL" "$KDE_SMALL" <<'PY' 2>/dev/null
-import sys
-try:
-    from PIL import Image
-    img = Image.open(sys.argv[1]).convert('RGB')
-    img.thumbnail((512, 512))
-    img.save(sys.argv[2])
-except Exception:
-    pass
-PY
-[ -s "$KDE_SMALL" ] || KDE_SMALL="$WALLPAPER"
-if $IN_KDE && command -v kde-material-you-colors &>/dev/null; then
-    echo "正在应用 KDE Plasma Material You 配色..."
-    (setsid timeout -k 5 20 kde-material-you-colors -f "$KDE_SMALL" $KDE_MODE >/dev/null 2>&1 &)
-    _debug "kde-material-you-colors called ($KDE_MODE)"
-elif command -v kde-material-you-colors &>/dev/null; then
-    echo "正在生成 KDE 配色方案..."
-    (setsid timeout -k 5 20 kde-material-you-colors -f "$KDE_SMALL" $KDE_MODE >/dev/null 2>&1 &)
-    _debug "kde-material-you-colors (niri) called ($KDE_MODE)"
-fi
-if [ "$KDE_SMALL" != "$WALLPAPER" ]; then (sleep 60; rm -f "$KDE_SMALL") >/dev/null 2>&1 & fi
-
 # ==========================================
 # 2. 核心：生成全系统唯一的中央色彩数据库
 # ==========================================
@@ -560,6 +533,35 @@ PYEOF
 
 commit_staged
 echo "   中央色彩数据库 -> $PALETTE_FILE"
+
+# 注意：kde-material-you-colors 现从 global-palette.env 读 wallust 强调色当种子，
+# 必须在中央色库 commit_staged 上位之后再调，否则读到的是上一张壁纸的旧色。
+# 生成 KDE 配色方案（跟随昼夜模式显式指定明暗，使 Plasma 与 GNOME 一致，避免 kded 回写 color-scheme）
+# 注意：原图可达 9K，直接喂会拖慢 20 秒+甚至 OOM，先缩到 512px 再喂，并加 20 秒超时
+KDE_MODE="--light"
+$THEME_NIGHT && KDE_MODE="--dark"
+KDE_SMALL=$(mktemp /tmp/by-mgr-kde-XXXXXX.png)
+python3 - "$WORK_SMALL" "$KDE_SMALL" <<'PY' 2>/dev/null
+import sys
+try:
+    from PIL import Image
+    img = Image.open(sys.argv[1]).convert('RGB')
+    img.thumbnail((512, 512))
+    img.save(sys.argv[2])
+except Exception:
+    pass
+PY
+[ -s "$KDE_SMALL" ] || KDE_SMALL="$WALLPAPER"
+if $IN_KDE && command -v kde-material-you-colors &>/dev/null; then
+    echo "正在应用 KDE Plasma Material You 配色..."
+    (setsid timeout -k 5 20 kde-material-you-colors -f "$KDE_SMALL" $KDE_MODE >/dev/null 2>&1 &)
+    _debug "kde-material-you-colors called ($KDE_MODE)"
+elif command -v kde-material-you-colors &>/dev/null; then
+    echo "正在生成 KDE 配色方案..."
+    (setsid timeout -k 5 20 kde-material-you-colors -f "$KDE_SMALL" $KDE_MODE >/dev/null 2>&1 &)
+    _debug "kde-material-you-colors (niri) called ($KDE_MODE)"
+fi
+if [ "$KDE_SMALL" != "$WALLPAPER" ]; then (sleep 60; rm -f "$KDE_SMALL") >/dev/null 2>&1 & fi
 
 # ==========================================
 # 3. 分发：将唯一数据源映射到各应用配置文件
