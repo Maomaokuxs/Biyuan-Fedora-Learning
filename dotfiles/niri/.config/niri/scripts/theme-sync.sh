@@ -534,8 +534,8 @@ PYEOF
 commit_staged
 echo "   中央色彩数据库 -> $PALETTE_FILE"
 
-# 注意：kde-material-you-colors 现从 global-palette.env 读 wallust 强调色当种子，
-# 必须在中央色库 commit_staged 上位之后再调，否则读到的是上一张壁纸的旧色。
+# 注意：kde-material-you-colors 用 --color 直接拿 wallust 强调色当 Monet 种子，
+# 不再喂图片（--file 优先于 --color，必须去掉 -f）；ACCENT 不合法时回落 -f 图片路。
 # 生成 KDE 配色方案（跟随昼夜模式显式指定明暗，使 Plasma 与 GNOME 一致，避免 kded 回写 color-scheme）
 # 注意：原图可达 9K，直接喂会拖慢 20 秒+甚至 OOM，先缩到 512px 再喂，并加 20 秒超时
 KDE_MODE="--light"
@@ -552,13 +552,19 @@ except Exception:
     pass
 PY
 [ -s "$KDE_SMALL" ] || KDE_SMALL="$WALLPAPER"
+# 种子色：优先把 wallust 强调色直接当 Monet 种子（--color）；ACCENT 不合法时回落图片路
+if [[ "$ACCENT" =~ ^#[0-9A-Fa-f]{6}$ ]]; then
+    KDE_SEED=(--color "$ACCENT")
+else
+    KDE_SEED=(-f "$KDE_SMALL")
+fi
 if $IN_KDE && command -v kde-material-you-colors &>/dev/null; then
     echo "正在应用 KDE Plasma Material You 配色..."
-    (setsid timeout -k 5 20 kde-material-you-colors -f "$KDE_SMALL" $KDE_MODE >/dev/null 2>&1 &)
+    (setsid timeout -k 5 20 kde-material-you-colors "${KDE_SEED[@]}" $KDE_MODE >/dev/null 2>&1 &)
     _debug "kde-material-you-colors called ($KDE_MODE)"
 elif command -v kde-material-you-colors &>/dev/null; then
     echo "正在生成 KDE 配色方案..."
-    (setsid timeout -k 5 20 kde-material-you-colors -f "$KDE_SMALL" $KDE_MODE >/dev/null 2>&1 &)
+    (setsid timeout -k 5 20 kde-material-you-colors "${KDE_SEED[@]}" $KDE_MODE >/dev/null 2>&1 &)
     _debug "kde-material-you-colors (niri) called ($KDE_MODE)"
 fi
 if [ "$KDE_SMALL" != "$WALLPAPER" ]; then (sleep 60; rm -f "$KDE_SMALL") >/dev/null 2>&1 & fi
