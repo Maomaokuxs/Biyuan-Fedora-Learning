@@ -112,7 +112,7 @@ Item {
     // 启动时 FileView 读 qs-bar-layout.json 校验后采用（旧 6-id 格式自动迁移），
     // 拖拽落位即写回。幽灵不在栏内画，状态发布到 UiState 由 shell 覆盖窗渲染。
     property var pillMap: ({})
-    property var defaultZoneLayout: [["updates"], ["weather"], ["audio"], ["bri"], ["cpu"], ["pp"], ["mem"], ["net"], ["bt"], ["bat"], ["clock"], ["bell"], ["tray"], ["fcitx"], ["inhibit"], ["cc"], ["power"]]
+    property var defaultZoneLayout: [["updates"], ["weather"], ["audio"], ["bri"], ["cpu"], ["pp"], ["mem"], ["net"], ["bt"], ["bat"], ["clock"], ["bell"], ["tray"], ["fcitx"], ["inhibit"], ["power"]]
     property var zoneLayout: defaultZoneLayout
     // 横向胶囊区模型：排除时钟（时钟固定居中，不进胶囊区）；竖条仍用 zoneLayout
     property var hZoneLayout: {
@@ -367,7 +367,7 @@ Item {
         }
     }
     Component.onCompleted: {
-        root.pillMap = { "updates": updatesPill, "weather": weatherPill, "audio": audioPill, "bri": briBox, "cpu": cpuPill, "pp": ppPill, "mem": memPill, "net": netPill, "bt": btPill, "bat": batPill, "clock": clockPill, "bell": bellPill, "tray": trayBox, "fcitx": fcitxPill, "inhibit": inhibitPill, "cc": ccPill, "power": powerPill };
+        root.pillMap = { "updates": updatesPill, "weather": weatherPill, "audio": audioPill, "bri": briBox, "cpu": cpuPill, "pp": ppPill, "mem": memPill, "net": netPill, "bt": btPill, "bat": batPill, "clock": clockPill, "bell": bellPill, "tray": trayBox, "fcitx": fcitxPill, "inhibit": inhibitPill, "power": powerPill };
         console.warn("[pillzone] layout " + JSON.stringify(root.zoneLayout));
         // 整块拖拽层：启动器/托盘挂本体（Rectangle，可带子项）；工作区/音乐簇的
         // 本体是 Row/RowLayout（子 MouseArea 会被当排布项），挂在与本体同进同出的
@@ -2374,6 +2374,7 @@ Item {
             pillText: Qt.formatDateTime(clockDate, "MMM d hh:mm AP") // Reddit 顶栏样式：月日 + 时间 + 上下午
             property var clockDate: new Date()
             Timer { interval: 1000; running: !clockPill.frozen; repeat: true; onTriggered: clockPill.clockDate = new Date() }
+            onLeftClicked: Comp.UiState.toggleCC(root.screenName) // 点时间弹出控制中心
             onDragStarted: pid => root.pillDragStart(pid)
             onDragMoved: (wx, wy) => root.pillDragMoved(wx, wy)
             onDragEnded: root.pillDragEnd()
@@ -2538,20 +2539,6 @@ Item {
             pillText: Comp.BarState.inhibitT
             clickLeft: "bash " + Comp.Exec.commonDir + "/inhibit.sh toggle"
             onLeftClicked: Comp.BarState.refreshOne("inhibit", "bash " + Comp.Exec.scriptDir + "/inhibit.sh")
-            onDragStarted: pid => root.pillDragStart(pid)
-            onDragMoved: (wx, wy) => root.pillDragMoved(wx, wy)
-            onDragEnded: root.pillDragEnd()
-        }
-        Comp.Pill {
-            id: ccPill
-            pillId: "cc"
-            dragEnabled: true
-            normalBg: theme.frameBg; normalFg: theme.fg
-            anchorKey: "ccAnchorX"
-            anchorScreen: root.screenName
-            pillText: Comp.Icons.sliders
-            textSize: 14
-            onLeftClicked: Comp.UiState.toggleSidebar(root.screenName)
             onDragStarted: pid => root.pillDragStart(pid)
             onDragMoved: (wx, wy) => root.pillDragMoved(wx, wy)
             onDragEnded: root.pillDragEnd()
