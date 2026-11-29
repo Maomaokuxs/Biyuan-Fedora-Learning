@@ -504,6 +504,9 @@ Item {
         console.warn("[pillzone] stow " + JSON.stringify(root.stowLayout));
         root.zoneReady = true;
         root.applyFrozen();
+        // 启动时强制刷一次更新胶囊：只靠 ScriptPill 的 triggeredOnStart 不可靠，
+        // 布局定案是栏就绪的点，在此补刷一次；之后仍按 pollInterval（6h）轮询。
+        updatesPill.refresh();
     }
     function registerStowSlot(idx, item) {
         var a = root.stowSlotItems;
