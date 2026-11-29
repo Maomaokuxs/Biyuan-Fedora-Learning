@@ -659,7 +659,7 @@ Item {
                                     Text { text: statsSource.cpu + "%"; font.family: root.theme.fontFamily; font.pixelSize: 18; font.bold: true; color: "#60a5fa" }
                                 }
                             }
-                            Rectangle { anchors { right: parent.right; verticalCenter: parent.verticalCenter }; width: 1; height: parent.height - 20; color: root.redditBorder }
+                            Rectangle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 1; height: parent.height - 20; color: root.redditBorder }
                         }
                         Item {
                             width: parent.width / 3; height: parent.height
@@ -680,7 +680,7 @@ Item {
                                     Text { text: statsSource.memUsed + " / " + statsSource.memTotal + " GB"; font.family: root.theme.fontFamily; font.pixelSize: 10; color: root.redditMuted }
                                 }
                             }
-                            Rectangle { anchors { right: parent.right; verticalCenter: parent.verticalCenter }; width: 1; height: parent.height - 20; color: root.redditBorder }
+                            Rectangle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 1; height: parent.height - 20; color: root.redditBorder }
                         }
                         Item {
                             width: parent.width / 3; height: parent.height
