@@ -44,6 +44,33 @@ Item {
         spacing: 2 // 块间间距 +1：上区各块之间 1→2
         visible: root.vertical
     }
+    // 时钟居中容器（横向顶栏）：时钟固定在栏正中，不跟胶囊区走；
+    // 竖条时隐藏，时钟回胶囊列。锚在根上，与 hLay 的 RowLayout 无关，
+    // 左右模块多宽都不影响居中。
+    Item {
+        id: clockCenter
+        visible: !root.vertical
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.verticalCenter: parent.verticalCenter
+        width: clockPill.animW
+        height: 32
+    }
+    // 时钟归属：横向进居中容器，竖条回仓库等 pillZoneV 领养。
+    // 在 applyOrientation 里同步调（Repeater 模型切换是异步的，
+    // 先改归属再让槽位创建/销毁，守卫不会误收）。
+    function applyClockCenter() {
+        if (root.vertical) {
+            if (clockPill.parent !== pillWarehouse)
+                clockPill.parent = pillWarehouse;
+            return;
+        }
+        clockPill.parent = clockCenter;
+        clockPill.x = 0;
+        clockPill.y = 0;
+        clockPill.bare = false;
+        clockPill.drawerMode = false;
+        clockPill.vertical = false;
+    }
     // 方向切换时的布局孩子搬运：激活布局接 6 件（胶囊区取激活的那个），
     // 闲置胶囊区归回根下隐藏（模型已空，不占位）；块归位一并复核
     // （抽屉 holder 里的工作区列需按竖条重新居中）
@@ -64,6 +91,7 @@ Item {
         if (active)
             active.visible = true;
         root.applyBlockPlacement();
+        root.applyClockCenter();
     }
 
     // 整栏一次性淡入：等调色板就位后再现身，避免先以 fallback 色淡入再跳变；
@@ -84,8 +112,19 @@ Item {
     // 启动时 FileView 读 qs-bar-layout.json 校验后采用（旧 6-id 格式自动迁移），
     // 拖拽落位即写回。幽灵不在栏内画，状态发布到 UiState 由 shell 覆盖窗渲染。
     property var pillMap: ({})
-    property var defaultZoneLayout: [["updates"], ["weather"], ["audio"], ["bri"], ["cpu"], ["pp"], ["mem"], ["net"], ["clock"], ["bt"], ["bat"], ["bell"], ["tray"], ["fcitx"], ["inhibit"], ["cc"], ["power"]]
+    property var defaultZoneLayout: [["updates"], ["weather"], ["audio"], ["bri"], ["cpu"], ["pp"], ["mem"], ["net"], ["bt"], ["bat"], ["clock"], ["bell"], ["tray"], ["fcitx"], ["inhibit"], ["cc"], ["power"]]
     property var zoneLayout: defaultZoneLayout
+    // 横向胶囊区模型：排除时钟（时钟固定居中，不进胶囊区）；竖条仍用 zoneLayout
+    property var hZoneLayout: {
+        var out = [];
+        for (var i = 0; i < root.zoneLayout.length; i++) {
+            var g = root.zoneLayout[i];
+            var hasClock = false;
+            for (var j = 0; j < g.length; j++) if (g[j] === "clock") { hasClock = true; break; }
+            if (!hasClock) out.push(g);
+        }
+        return out;
+    }
     property bool zoneReady: false
 
     // 拖拽命中带区（窗口坐标）：top 与 bottom 镜像——bottom 时栏带在窗下部
@@ -2545,7 +2584,7 @@ Item {
         height: 32
         Layout.alignment: Qt.AlignHCenter
         Repeater {
-            model: root.zoneReady && !root.vertical ? root.zoneLayout : []
+            model: root.zoneReady && !root.vertical ? root.hZoneLayout : []
             delegate: slotDelegate
         }
     }
