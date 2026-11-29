@@ -17,6 +17,11 @@ fi
 #   JSON {"bg","fg","accent","muted"} 打印到 stdout 就退出；不写盘、不动 KDE/GTK/
 #   kitty/fcitx、不发通知、不渲染壁纸、不改 last-wallpaper / waypaper 配置。
 #   stdout 除这一行 JSON 外不输出任何内容（失败时静默 exit 1）。
+# 取色引擎切换：~/.config/by-mgr/theme-engine 只写一个词 wallust / hellwal / off
+# （环境变量 THEME_ENGINE 优先于配置文件；缺省 wallust）。
+#   wallust：默认；hellwal：旧引擎回滚；off：停用取色与分发，壁纸照常换，
+#   配色文件与重载全部跳过，下次换壁纸即生效，不重启桌面。
+#   --preview + off 时无颜色可算，静默 exit 1。
 DEBUG=false; NO_RENDER=false; PREVIEW=false; WALLPAPER_ARG=""
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -42,7 +47,7 @@ _debug "PID=$$ ARG=$WALLPAPER_ARG NO_RENDER=$NO_RENDER"
 # 配色分发与重载必须找对正主。返回 mako|dunst|quickshell|none。
 detect_notif_manager() {
     local cmd
-    cmd=$(busctl --user status org.freedesktop.Notifications 2>/dev/null | grep -m1 '^CommandLine=' | cut -d= -f2-)
+    cmd=$(timeout 5 busctl --user status org.freedesktop.Notifications 2>/dev/null | grep -m1 '^CommandLine=' | cut -d= -f2-)
     case "$cmd" in
         *mako*) echo mako; return ;;
         *dunst*) echo dunst; return ;;
@@ -105,6 +110,16 @@ fi
 }
 
 WALLPAPER=""
+# 显式传了路径但文件不存在：直接报错退出，绝不能静默回落自动检测——
+# 否则 --preview 会算出另一张图的颜色、正常模式会把当前壁纸重同步一遍，
+# 调用方拿到 rc=0 却以为是这张图的结果（2026-11-29 故障注入实测）。
+if [ -n "$WALLPAPER_ARG" ] && [ ! -f "$WALLPAPER_ARG" ]; then
+    if ! $PREVIEW; then
+        echo -e "\033[0;31m错误: 壁纸文件不存在: $WALLPAPER_ARG\033[0m"
+        notify-send -i dialog-error "主题同步失败" "壁纸文件不存在" -t 5000 2>/dev/null &
+    fi
+    exit 1
+fi
 if [ -n "$WALLPAPER_ARG" ] && [ -f "$WALLPAPER_ARG" ]; then
     WALLPAPER=$(readlink -f "$WALLPAPER_ARG")
     _debug "wallpaper arg provided: $WALLPAPER_ARG"
@@ -210,20 +225,20 @@ if $PREVIEW; then
 elif [ -n "$WAYLAND_DISPLAY" ] && ! $IN_KDE && ! $NO_RENDER; then
     if command -v awww &> /dev/null; then
         # awww 0.12+ 没有 init 子命令：daemon 不在就起一个（起完等 1 秒再发图）
-        if ! awww query &>/dev/null; then
+        if ! timeout 10 awww query &>/dev/null; then
             (awww-daemon >/dev/null 2>&1 & disown)
             sleep 1
         fi
         # Overview backdrop 专用实例（namespace=backdrop），缺了就兜底拉起，与主实例一起被 img -a 喂图
-        if ! awww query --namespace backdrop &>/dev/null; then
+        if ! timeout 10 awww query --namespace backdrop &>/dev/null; then
             (awww-daemon --namespace backdrop >/dev/null 2>&1 & disown)
             sleep 1
         fi
         if [ "$WALLPAPER_CHANGED" = true ]; then
-            awww img -a "$WALLPAPER" --transition-type random --transition-pos center --transition-duration 2
-        elif ! awww query 2>/dev/null | grep -Fq "image: $WALLPAPER"; then
+            timeout 30 awww img -a "$WALLPAPER" --transition-type random --transition-pos center --transition-duration 2
+        elif ! timeout 10 awww query 2>/dev/null | grep -Fq "image: $WALLPAPER"; then
             _debug "daemon lost image across sessions, re-render"
-            awww img -a "$WALLPAPER" --transition-type random --transition-pos center --transition-duration 2
+            timeout 30 awww img -a "$WALLPAPER" --transition-type random --transition-pos center --transition-duration 2
         else
             _debug "wallpaper unchanged, skip awww re-render"
         fi
@@ -246,8 +261,24 @@ if ! $PREVIEW; then echo ">> 正在分析壁纸色彩 (内存处理)..."; fi
 # wallust 失败时也自动回落 hellwal。
 # 昼夜判定提前：wallust 的 palette 按昼夜选，必须在取色前定下来。
 THEME_NIGHT=false
-[ "$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null)" = "'prefer-dark'" ] && THEME_NIGHT=true
+[ "$(timeout 5 gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null)" = "'prefer-dark'" ] && THEME_NIGHT=true
+# 取色引擎切换：环境变量 > 配置文件 ~/.config/by-mgr/theme-engine > 默认 wallust。
+# 配置文件只写一个词：wallust / hellwal / off。
+# off = 停用取色与分发：壁纸渲染照常，只跳过取色、配色文件与重载；下次换壁纸即生效。
+ENGINE_CONF="$HOME/.config/by-mgr/theme-engine"
+if [ -z "$THEME_ENGINE" ] && [ -f "$ENGINE_CONF" ]; then
+    THEME_ENGINE=$(tr -d '[:space:]' < "$ENGINE_CONF" 2>/dev/null)
+fi
 THEME_ENGINE="${THEME_ENGINE:-wallust}"
+# off 时在渲染段后、取色段前退出：壁纸已换完，配色文件与重载全部跳过。
+# --preview + off：没有可算的颜色，静默 exit 1（与取色失败同口径）。
+if [ "$THEME_ENGINE" = "off" ]; then
+    if $PREVIEW; then
+        exit 1
+    fi
+    echo ">> 取色已停用（~/.config/by-mgr/theme-engine=off），只换壁纸不改配色"
+    exit 0
+fi
 # 注意：[ -x ... ] 不查 PATH，裸名 "wallust" 会被当成 ./wallust 误判为不可执行
 # （2026-11-25 实测：因此静默回落 hellwal，务必解析成绝对路径）
 WALLUST_BIN="$(command -v wallust 2>/dev/null || echo "$HOME/.cargo/bin/wallust")"
@@ -261,8 +292,12 @@ get_palette_json() {
     if [ "$THEME_ENGINE" = "wallust" ]; then
         if [ -x "$WALLUST_BIN" ]; then
             tmp=$(mktemp /tmp/by-mgr-wallust-XXXXXX.json)
-            "$WALLUST_BIN" run -q -s -b resized -c salience -p "$pal" -k -w "$img" >/dev/null 2>&1
-            if [ -s "$WALLUST_JSON" ]; then cp -f "$WALLUST_JSON" "$tmp" 2>/dev/null; fi
+            # 先删旧模板输出：wallust 失败时不会清空它，上一张壁纸的 JSON 残留
+            # 会被当成本次成功（2026-11-29 故障注入实测：坏图返回旧色、rc=0）。
+            # 只认本次运行新写出的文件，且以退出码为准；失败则回落 hellwal。
+            rm -f "$WALLUST_JSON"
+            timeout 30 "$WALLUST_BIN" run -q -s -b resized -c salience -p "$pal" -k -w "$img" >/dev/null 2>&1
+            if [ $? -eq 0 ] && [ -s "$WALLUST_JSON" ]; then cp -f "$WALLUST_JSON" "$tmp" 2>/dev/null; fi
             if [ -s "$tmp" ] && jq -e '.colors.color0 and .special.background and .special.foreground' "$tmp" >/dev/null 2>&1; then
                 cat "$tmp"; rm -f "$tmp"; return 0
             fi
@@ -276,9 +311,9 @@ get_palette_json() {
     # （hellwal 默认把调色板以 wall 广播出去，kded6 的 kwrited 会转成提示音；
     # 预览只是算算色，不需要发声；正常换壁纸保留广播）。
     if $PREVIEW; then
-        hellwal --skip-term-colors -i "$img" -j 2>/dev/null
+        timeout 30 hellwal --skip-term-colors -i "$img" -j 2>/dev/null
     else
-        hellwal -i "$img" -j 2>/dev/null
+        timeout 30 hellwal -i "$img" -j 2>/dev/null
     fi
 }
 # hellwal 的解码器不支持 webp/avif，且扩展名经常是伪装的（png 实为 webp 等）。
@@ -453,7 +488,9 @@ echo "   背景: $BG | 文字: $FG | 强调色: $ACCENT | 辅色: $MUTED"
 mkdir -p "$HOME/.cache/by-mgr"
 exec 9>"$HOME/.cache/by-mgr/theme-sync.lock"
 # 防 fd 泄漏说明：FD_CLOEXEC 是各进程自有属性，子进程设了也管不到 bash 手里的 fd，
-# 故不在此处设；真正的唯一长驻 spawn 点（J 段 fcitx5 重启）在调用处用 9>&- 断继承。
+# 故不在此处设；所有长驻 spawn 点（J 段 fcitx5 重启、kde 后台任务、sleep 60 清理）
+# 都在调用处用 9>&- 断继承——否则它们在主脚本退出后继续持有锁 fd，
+# 串行锁被占满 60 秒，下一次切换要等上一轮的尾巴（2026-11-29 实测根因）。
 # 世代号：快速连点（壁纸卡连击）时只让最后一次落地。
 # 慢任务（ffmpeg/hellwal）在锁外并发、耗时不一，若直接串行写盘，
 # 先点的可能后写完覆盖——表现为“点了蓝色最后停在粉色”。
@@ -465,7 +502,11 @@ echo "$RUN_ID" > "$HOME/.cache/by-mgr/theme-sync.latest"
 # 注意不能 pkill -f 裸匹配——自己命令行里也是裸 theme-sync.sh，会自杀；
 # 白名单只放过自己($$)和直接父进程($PPID)。
 if ! flock -n 9; then
-    for _pid in $(pgrep -f "theme-sync\.sh" 2>/dev/null); do
+    # 只杀真正的脚本主进程：裸匹配 theme-sync.sh 会误杀命令行里含该串的
+    # 测量脚本/SSH 会话（2026-11-29 实测误杀两次），还杀不到真正占锁的
+    # sleep/kde 孤儿（它们命令行里根本没有 theme-sync.sh）。
+    # 锚定 ^bash <任意绝对路径>/theme-sync.sh：bash -c 包装器、ssh 命令行都不会命中。
+    for _pid in $(pgrep -f "^bash [^ ]*/theme-sync\.sh( |$)" 2>/dev/null); do
         if [ "$_pid" != "$$" ] && [ "$_pid" != "$PPID" ]; then
             kill "$_pid" 2>/dev/null
         fi
@@ -560,14 +601,14 @@ else
 fi
 if $IN_KDE && command -v kde-material-you-colors &>/dev/null; then
     echo "正在应用 KDE Plasma Material You 配色..."
-    (setsid timeout -k 5 20 kde-material-you-colors "${KDE_SEED[@]}" $KDE_MODE >/dev/null 2>&1 &)
+    (setsid timeout -k 5 20 kde-material-you-colors "${KDE_SEED[@]}" $KDE_MODE >/dev/null 2>&1 9>&- &)
     _debug "kde-material-you-colors called ($KDE_MODE)"
 elif command -v kde-material-you-colors &>/dev/null; then
     echo "正在生成 KDE 配色方案..."
-    (setsid timeout -k 5 20 kde-material-you-colors "${KDE_SEED[@]}" $KDE_MODE >/dev/null 2>&1 &)
+    (setsid timeout -k 5 20 kde-material-you-colors "${KDE_SEED[@]}" $KDE_MODE >/dev/null 2>&1 9>&- &)
     _debug "kde-material-you-colors (niri) called ($KDE_MODE)"
 fi
-if [ "$KDE_SMALL" != "$WALLPAPER" ]; then (sleep 60; rm -f "$KDE_SMALL") >/dev/null 2>&1 & fi
+if [ "$KDE_SMALL" != "$WALLPAPER" ]; then (sleep 60; rm -f "$KDE_SMALL") >/dev/null 2>&1 9>&- & fi
 
 # ==========================================
 # 3. 分发：将唯一数据源映射到各应用配置文件
@@ -735,9 +776,9 @@ echo "   Mako 配色切片 -> $TARGET_DIR/color-mako.conf"
 mkdir -p ~/.config/hypr
 
 # 动态获取屏幕列表 + 焦点屏幕（niri），密码框只在焦点屏生成
-HPR_MONITORS=$(niri msg outputs 2>/dev/null | grep 'Output "' | sed 's/.*(\([^)]*\))/\1/' | sort -u)
+HPR_MONITORS=$(timeout 5 niri msg outputs 2>/dev/null | grep 'Output "' | sed 's/.*(\([^)]*\))/\1/' | sort -u)
 [ -z "$HPR_MONITORS" ] && HPR_MONITORS="eDP-1"
-FOCUS_MONITOR=$(niri msg focused-output 2>/dev/null | sed -n 's/.*(\([^)]*\))/\1/p' | head -1)
+FOCUS_MONITOR=$(timeout 5 niri msg focused-output 2>/dev/null | sed -n 's/.*(\([^)]*\))/\1/p' | head -1)
 [ -z "$FOCUS_MONITOR" ] && FOCUS_MONITOR="eDP-1"
 
 echo "# 由 theme-sync.sh 自动生成（多屏动态，密码框仅在焦点屏）" > ~/.config/hypr/hyprlock.conf
@@ -927,7 +968,7 @@ if [ -n "$WAYLAND_DISPLAY" ]; then
     
     # 2. 重载 Kitty（如果正在运行）
     if command -v kitty &> /dev/null && pgrep -x kitty > /dev/null; then
-        kitty @ load-config 2>/dev/null && echo "   Kitty 配置已重载"
+        timeout 5 kitty @ load-config 2>/dev/null && echo "   Kitty 配置已重载"
     fi
 
     # 3. 信号弹方式重载 Waybar 和其他组件
@@ -935,7 +976,7 @@ if [ -n "$WAYLAND_DISPLAY" ]; then
     _debug "waybar pid: $(pgrep -x waybar 2>/dev/null || echo none)"
     # 3.5 重载通知配色：只找 NOTIF_MGR 正主（quickshell 系绑定 theme.* 实时跟，无需重载）
     case "$NOTIF_MGR" in
-        mako) makoctl reload >/dev/null 2>&1 && echo "   ✔ Mako 配置已重载" ;;
+        mako) timeout 5 makoctl reload >/dev/null 2>&1 && echo "   ✔ Mako 配置已重载" ;;
         # quickshell 系绑定 theme.* 实时跟，无需重载；dunst 已退役
         *) _debug "notification reload skipped ($NOTIF_MGR)" ;;
     esac
