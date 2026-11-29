@@ -84,7 +84,7 @@ Item {
     // 启动时 FileView 读 qs-bar-layout.json 校验后采用（旧 6-id 格式自动迁移），
     // 拖拽落位即写回。幽灵不在栏内画，状态发布到 UiState 由 shell 覆盖窗渲染。
     property var pillMap: ({})
-    property var defaultZoneLayout: [["updates"], ["weather"], ["audio"], ["bri"], ["cpu"], ["pp"], ["mem"], ["net"], ["bt"], ["bat"], ["clock"], ["bell"], ["tray"], ["fcitx"], ["inhibit"], ["cc"], ["power"]]
+    property var defaultZoneLayout: [["updates"], ["weather"], ["audio"], ["bri"], ["cpu"], ["pp"], ["mem"], ["net"], ["clock"], ["bt"], ["bat"], ["bell"], ["tray"], ["fcitx"], ["inhibit"], ["cc"], ["power"]]
     property var zoneLayout: defaultZoneLayout
     property bool zoneReady: false
 
@@ -2332,7 +2332,7 @@ Item {
             pillId: "clock"
             dragEnabled: true
             normalBg: theme.clockBg; normalFg: theme.clockFg; bold: true
-            pillText: Qt.formatDateTime(clockDate, "hh:mm")
+            pillText: Qt.formatDateTime(clockDate, "MMM d hh:mm AP") // Reddit 顶栏样式：月日 + 时间 + 上下午
             property var clockDate: new Date()
             Timer { interval: 1000; running: !clockPill.frozen; repeat: true; onTriggered: clockPill.clockDate = new Date() }
             onDragStarted: pid => root.pillDragStart(pid)
