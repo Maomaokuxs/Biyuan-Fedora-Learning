@@ -766,14 +766,16 @@ Item {
         function refresh() {
             if (palProc.running) return;
             if (wallList.current === "") { palList.status = "先选一张壁纸"; return; }
-            palList.variants = [];
-            palList.status = "正在取色…";
+            // 先用当前主题色把布局铺满（瞬间），再在后台生成四套变体缓存。
+            // 不清空已有变体，避免布局闪空。
+            if (palList.variants.length === 0 && !palCurProc.running) palCurProc.running = true;
+            palList.status = "";
             palProc.command = ["bash", "-c", "bash " + Quickshell.shellDir + "/scripts/palette-variants.sh '" + wallList.current.replace(/'/g, "'\\''") + "'"];
             palProc.running = true;
         }
         function readSelected() { if (!palSelProc.running) palSelProc.running = true; }
         function applyVariant(v) {
-            if (!v || wallList.current === "") return;
+            if (!v || !v.raw || wallList.current === "") return;
             var wall = wallList.current.replace(/'/g, "'\\''");
             palApplyProc.command = ["bash", "-c", "WALL='" + wall + "'; \"$HOME\"/.local/bin/huehub palette --json --" + v.mode + " --engine " + v.engine + " --wallpaper \"$WALL\" > ~/.cache/by-mgr/selected-palette.json && printf dynamic > ~/.config/by-mgr/palette-mode && bash ~/.config/niri/scripts/theme-sync.sh \"$WALL\""];
             palApplyProc.running = true;
@@ -811,6 +813,38 @@ Item {
                     }
                     palList.variants = out;
                     palList.status = out.length === 0 ? "取色失败" : "";
+                }
+            }
+        }
+        // 当前主题色板（huehub apply 每次换主题都重写），读它只要十几毫秒。
+        // 只在变体列表还是空的时候用来先把 4 张卡铺满颜色；真变体到了就替换它。
+        Process {
+            id: palCurProc
+            command: ["bash", "-c", "cat ~/.cache/by-mgr/hellwal/global-palette.env 2>/dev/null"]
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    var m = {};
+                    var lines = String(text).split("\n");
+                    for (var i = 0; i < lines.length; i++) {
+                        var ln = lines[i].trim();
+                        var eq = ln.indexOf("=");
+                        if (eq < 0) continue;
+                        var k = ln.slice(0, eq).trim();
+                        var v = ln.slice(eq + 1).trim().replace(/^"|"$/g, "");
+                        if (k && v) m[k] = v;
+                    }
+                    var bg = m.BG || "#000000";
+                    var fg = m.FG || "#ffffff";
+                    var dots = [bg, m.COLOR0 || "#888888", m.COLOR1 || "#888888", m.COLOR2 || "#888888", m.COLOR3 || "#888888", m.COLOR4 || "#888888", m.COLOR5 || "#888888", m.COLOR6 || "#888888"];
+                    // 真变体可能已经先到了（缓存热的时候），别把真颜色盖回去。
+                    if (palList.variants.length !== 0) return;
+                    palList.variants = [
+                        { name: "wallust · 深色", engine: "wallust", mode: "dark", bg: bg, fg: fg, dots: dots, raw: "" },
+                        { name: "wallust · 浅色", engine: "wallust", mode: "light", bg: bg, fg: fg, dots: dots, raw: "" },
+                        { name: "hellwal · 深色", engine: "hellwal", mode: "dark", bg: bg, fg: fg, dots: dots, raw: "" },
+                        { name: "hellwal · 浅色", engine: "hellwal", mode: "light", bg: bg, fg: fg, dots: dots, raw: "" }
+                    ];
+                    palList.status = "";
                 }
             }
         }
