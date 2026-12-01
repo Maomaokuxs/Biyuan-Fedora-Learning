@@ -43,6 +43,31 @@ def read_conf():
         pass
     return ""
 
+def read_city_code():
+    """sojson 城市编码：本地 weather.conf 的 CITY_CODE= 优先；缺失时读
+    quickshell 天气脚本按 LOCATION 地名推导后写下的本地缓存
+    ~/.cache/by-mgr/weather-geo.json（运行时推导值，不进代码）。
+    都没有则返回空串、走 wttr.in 兜底。"""
+    try:
+        with open(CONF) as f:
+            for line in f:
+                if line.strip().startswith("CITY_CODE="):
+                    code = line.split("=", 1)[1].strip()
+                    if code:
+                        return code
+    except Exception:
+        pass
+    try:
+        with open(os.path.expanduser("~/.cache/by-mgr/weather-geo.json")) as f:
+            geo = json.load(f)
+        loc = read_conf()
+        entry = geo.get(loc) if isinstance(geo, dict) else None
+        if isinstance(entry, dict) and entry.get("code"):
+            return str(entry["code"]).strip()
+    except Exception:
+        pass
+    return ""
+
 def tz_city():
     """系统时区 → 城市（不受代理影响）"""
     try:
@@ -74,16 +99,10 @@ def fetch_weather():
     try:
         headers = {'User-Agent': 'Mozilla/5.0'}
         loc = get_location()
-        # 国内免 key：优先 sojson（需城市编码），编码由本地 weather.conf 的 LOCATION 决定，未配置编码则走 wttr.in 兜底（支持任意城市名）
-        # 本地编码文件 weather.conf 可追加 CITY_CODE=101010100 形式（以北京为例），或直接用 wttr.in 无需编码
-        code = ""
-        try:
-            with open(CONF) as f:
-                for line in f:
-                    if line.strip().startswith("CITY_CODE="):
-                        code = line.split("=",1)[1].strip()
-        except Exception:
-            pass
+        # 国内免 key：优先 sojson（需城市编码）：本地 conf 的 CITY_CODE= 优先，
+        # 缺失时按 LOCATION 地名推导的本地缓存取码（见 read_city_code）；
+        # 仍无编码则走 wttr.in 兜底（支持任意城市名）
+        code = read_city_code()
         if code:
             try:
                 r = requests.get(f"http://t.weather.sojson.com/api/weather/city/{code}", headers=headers, timeout=10)

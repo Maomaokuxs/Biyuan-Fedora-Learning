@@ -3,11 +3,11 @@
 # 1. 获取更新列表（直接问 dnf upgrade 自己要装什么，不再猜 check-update 的输出）
 # 之前按「包名+版本」去重是偷懒：同一个包在不同源版本不一样时（terra 给 2.0、COPR 给 1.5），
 # check-update 会列两行、去重后仍数 2，但 upgrade 只装最高的 1 个，数字还是会对不上。
-# 根治办法：跑 dnf upgrade --assumeno 干跑，让 dnf 自己做依赖解析、自己决定装哪些，
+# 根治办法：跑 dnf upgrade --refresh --assumeno 干跑，让 dnf 自己做依赖解析、自己决定装哪些，
 # 计数直接读交易摘要里的「Upgrading: N packages」，清单取 Upgrading 段的新包行。
 # --assumeno 只模拟、不安装；LC_ALL=C 强制英文输出，解析不随系统语言变；
-# --color=never 去掉 ANSI 颜色码。干跑约 1 秒（元数据已缓存时）。
-UPGRADE_OUT=$(LC_ALL=C dnf upgrade --assumeno --color=never 2>/dev/null || true)
+# --color=never 去掉 ANSI 颜色码；--refresh 强制刷元数据，免得读旧缓存漏数（与 up 对不上）。干跑约 6 秒。
+UPGRADE_OUT=$(LC_ALL=C dnf upgrade --refresh --assumeno --color=never 2>/dev/null || true)
 # 计数：交易摘要里的 Upgrading 行（无更新时没有这一行，COUNT 默认为 0）
 COUNT=$(echo "$UPGRADE_OUT" | awk '/^ Upgrading:/ {print $2; exit}')
 COUNT=${COUNT:-0}
@@ -15,8 +15,10 @@ COUNT=${COUNT:-0}
 # 重排成与原来一致的「包名.架构 版本 仓库」格式，供 tooltip 与内核判断用
 UPDATE_LIST=$(echo "$UPGRADE_OUT" | awk '/^Upgrading:/ {in_up=1; next} /^[^ ]/ && in_up {in_up=0} in_up && /^ [^ ]/ {print $1 "." $2 " " $3 " " $4}' || true)
 
-# 2. 判断内核更新
-KERNEL_UPDATE=$(echo "$UPDATE_LIST" | grep -i "kernel")
+# 2. 判断内核更新：只认真正的内核包（kernel/kernel-core/kernel-modules
+# 系列/kernel-devel）。之前 grep -i "kernel" 是子串匹配，
+# libreport-plugin-kerneloops、kernel-srpm-macros 这类包也会误触发。
+KERNEL_UPDATE=$(echo "$UPDATE_LIST" | awk '{print $1}' | grep -E '^kernel(-core|-modules(-core|-extra)?|-devel|-debug(-core|-modules(-core|-extra)?)?)?\.')
 
 # 3. 渲染逻辑：>50 才闪烁（many），其余 normal/kernel 不闪
 if [ "$COUNT" -gt 50 ]; then

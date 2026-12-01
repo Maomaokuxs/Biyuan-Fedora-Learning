@@ -42,7 +42,7 @@ ClippingRectangle {
         var cmd;
         if (u.indexOf("http://") === 0 || u.indexOf("https://") === 0) {
             var eu = u.replace(/'/g, "'\\''");
-            cmd = "curl -sL --max-time 15 -o /tmp/cover-tmp.jpg '" + eu + "' && hellwal --no-cache --skip-term-colors -i /tmp/cover-tmp.jpg -j 2>/dev/null";
+            cmd = "curl -sfL --max-time 15 -o /tmp/cover-tmp.jpg '" + eu + "' && hellwal --no-cache --skip-term-colors -i /tmp/cover-tmp.jpg -j 2>/dev/null";
         } else {
             var p = u;
             if (p.indexOf("file://") === 0) p = p.slice(7);
