@@ -768,7 +768,7 @@ Item {
             if (wallList.current === "") { palList.status = "先选一张壁纸"; return; }
             palList.variants = [];
             palList.status = "正在取色…";
-            palProc.command = ["bash", "-c", "WALL='" + wallList.current.replace(/'/g, "'\\''") + "'; for spec in \"wallust dark\" \"wallust light\" \"hellwal dark\" \"hellwal light\"; do set -- $spec; j=$(\"$HOME\"/.local/bin/huehub palette --json --$2 --engine $1 --wallpaper \"$WALL\" 2>/dev/null); echo \"$1|$2|$j\"; done"];
+            palProc.command = ["bash", "-c", "bash " + Quickshell.shellDir + "/scripts/palette-variants.sh '" + wallList.current.replace(/'/g, "'\\''") + "'"];
             palProc.running = true;
         }
         function readSelected() { if (!palSelProc.running) palSelProc.running = true; }
