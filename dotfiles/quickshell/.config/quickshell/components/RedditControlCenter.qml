@@ -1071,7 +1071,7 @@ Item {
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: volSink.muted ? "\uf6a9" : (volSink.vol <= 0 ? "\uf026" : volSink.vol < 0.6 ? "\uf027" : "\uf028")
-                                        font.pixelSize: 18; font.family: root.theme.fontFamily; color: root.redditFg
+                                        font.pixelSize: 22; font.family: root.theme.fontFamily; color: root.redditFg
                                     }
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
@@ -1108,7 +1108,7 @@ Item {
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: briState.pct < 34 ? "󰃞" : (briState.pct < 67 ? "󰃟" : "󰃠")
-                                        font.pixelSize: 18; font.family: root.theme.fontFamily; color: root.redditFg
+                                        font.pixelSize: 22; font.family: root.theme.fontFamily; color: root.redditFg
                                     }
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
@@ -1148,7 +1148,7 @@ Item {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "\uf1eb"; font.family: root.theme.fontFamily; font.pixelSize: 22
-                                    color: toggles.wifiOn ? "#4ade80" : root.redditMuted
+                                    color: toggles.wifiOn ? root.redditFg : root.redditMuted
                                 }
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -1170,7 +1170,7 @@ Item {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "\uf294"; font.family: root.theme.fontFamily; font.pixelSize: 22
-                                    color: toggles.btOn ? "#60a5fa" : root.redditMuted
+                                    color: toggles.btOn ? root.redditFg : root.redditMuted
                                 }
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -1196,7 +1196,7 @@ Item {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "\uf186"; font.family: root.theme.fontFamily; font.pixelSize: 22
-                                    color: toggles.eyeOn ? "#f472b6" : root.redditMuted
+                                    color: toggles.eyeOn ? root.redditFg : root.redditMuted
                                 }
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -1218,7 +1218,7 @@ Item {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "\uf06e"; font.family: root.theme.fontFamily; font.pixelSize: 22
-                                    color: toggles.dndOn ? "#f87171" : root.redditMuted
+                                    color: toggles.dndOn ? root.redditFg : root.redditMuted
                                 }
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -1389,7 +1389,7 @@ Item {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "\uf1eb"; font.family: root.theme.fontFamily; font.pixelSize: 22
-                                    color: toggles.wifiOn ? "#4ade80" : root.redditMuted
+                                    color: toggles.wifiOn ? root.redditFg : root.redditMuted
                                 }
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -1418,7 +1418,7 @@ Item {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: "\uf294"; font.family: root.theme.fontFamily; font.pixelSize: 22
-                                    color: toggles.btOn ? "#60a5fa" : root.redditMuted
+                                    color: toggles.btOn ? root.redditFg : root.redditMuted
                                 }
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -1536,7 +1536,7 @@ Item {
                                         anchors.left: parent.left; anchors.leftMargin: 14
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: "\uf294"; font.family: root.theme.fontFamily; font.pixelSize: 18
-                                        color: modelData.connected ? "#60a5fa" : root.redditMuted
+                                        color: modelData.connected ? root.redditFg : root.redditMuted
                                     }
                                     Text {
                                         anchors.left: parent.left; anchors.leftMargin: 44
@@ -1635,7 +1635,7 @@ Item {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: volSink.muted ? "\uf6a9" : (volSink.vol <= 0 ? "\uf026" : volSink.vol < 0.6 ? "\uf027" : "\uf028")
-                                    font.pixelSize: 18; font.family: root.theme.fontFamily; color: root.redditFg
+                                    font.pixelSize: 22; font.family: root.theme.fontFamily; color: root.redditFg
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -1753,7 +1753,7 @@ Item {
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: briState.pct < 34 ? "󰃞" : (briState.pct < 67 ? "󰃟" : "󰃠")
-                                    font.pixelSize: 18; font.family: root.theme.fontFamily; color: root.redditFg
+                                    font.pixelSize: 22; font.family: root.theme.fontFamily; color: root.redditFg
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -1788,7 +1788,7 @@ Item {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "\uf186"; font.family: root.theme.fontFamily; font.pixelSize: 22
-                                color: toggles.eyeOn ? "#f472b6" : root.redditMuted
+                                color: toggles.eyeOn ? root.redditFg : root.redditMuted
                             }
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
@@ -1921,7 +1921,7 @@ Item {
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "\uf06e"; font.family: root.theme.fontFamily; font.pixelSize: 22
-                                color: toggles.dndOn ? "#f87171" : root.redditMuted
+                                color: toggles.dndOn ? root.redditFg : root.redditMuted
                             }
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
