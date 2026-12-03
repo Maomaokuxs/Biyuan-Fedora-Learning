@@ -2269,7 +2269,7 @@ Item {
                 scrollUpCmd: Comp.Exec.scriptDir + "/brightness.sh up"
                 scrollDownCmd: Comp.Exec.scriptDir + "/brightness.sh down"
                 clickRight: Comp.Exec.scriptDir + "/brightness.sh mid"
-                onLeftClicked: { Comp.UiState.toggleBri(root.screenName, root.isExternal); Comp.BarState.refreshOne("bri", "bash " + Comp.Exec.scriptDir + "/brightness.sh"); }
+                onLeftClicked: { Comp.UiState.openCCPage(root.screenName, 3); Comp.BarState.refreshOne("bri", "bash " + Comp.Exec.scriptDir + "/brightness.sh"); }
                 onRightClicked: Comp.BarState.refreshOne("bri", "bash " + Comp.Exec.scriptDir + "/brightness.sh")
                 onScrollUp: Comp.BarState.refreshOne("bri", "bash " + Comp.Exec.scriptDir + "/brightness.sh")
                 onScrollDown: Comp.BarState.refreshOne("bri", "bash " + Comp.Exec.scriptDir + "/brightness.sh")
@@ -2292,7 +2292,7 @@ Item {
                 scrollUpCmd: "ddcutil setvcp 10 + 5"
                 scrollDownCmd: "ddcutil setvcp 10 - 5"
                 clickRight: "ddcutil setvcp 10 50"
-                onLeftClicked: Comp.UiState.toggleBri(root.screenName, root.isExternal)
+                onLeftClicked: Comp.UiState.openCCPage(root.screenName, 3)
                 onDragStarted: pid => root.pillDragStart(pid)
                 onDragMoved: (wx, wy) => root.pillDragMoved(wx, wy)
                 onDragEnded: root.pillDragEnd()

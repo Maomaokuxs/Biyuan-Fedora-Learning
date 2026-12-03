@@ -389,15 +389,4 @@ Rectangle {
             }
         }
     }
-
-    // 播放器消失则收卡；加 2s 宽限
-    Timer {
-        id: nullGrace
-        interval: 2000
-        onTriggered: { if (!root.player) UiState.mediaOpen = false; }
-    }
-    onPlayerChanged: {
-        if (!root.player) nullGrace.restart();
-        else nullGrace.stop();
-    }
 }

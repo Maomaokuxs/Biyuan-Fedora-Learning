@@ -576,98 +576,6 @@ ShellRoot {
         }
     }
 
-    // 播放卡 overlay（anomshell 模式：Overlay 层 + Ignore，不占位不挤窗口，
-    // PopupWindow 在 niri 下静默不可见，故改此模式；卡片本体见 MediaPlayer.qml）
-    Variants {
-        model: Quickshell.screens
-        PanelWindow {
-            required property var modelData
-            screen: modelData
-            visible: Comp.UiState.mediaOpen && modelData.name === Comp.UiState.mediaScreen
-
-            Theme { id: cardTheme }
-
-            anchors { top: Comp.UiState.barDirection !== "bottom"; bottom: Comp.UiState.barDirection === "bottom"; left: true }
-            margins { top: Comp.UiState.barDirection === "bottom" ? 0 : 42; bottom: Comp.UiState.barDirection === "bottom" ? 42 : 0; left: Math.max(0, ((Comp.UiState.anchorMap[Comp.UiState.popupGeom.media.anchor] || {})[modelData.name] || 0) - 95) }
-            implicitWidth: 320
-            implicitHeight: 300
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-            Comp.MediaPlayer {
-                anchors.fill: parent
-                theme: cardTheme
-                onRequestClose: Comp.UiState.mediaOpen = false
-            }
-        }
-    }
-
-    // 电平浮窗 overlay（同上）
-    Variants {
-        model: Quickshell.screens
-        PanelWindow {
-            required property var modelData
-            screen: modelData
-            visible: Comp.UiState.vizOpen && modelData.name === Comp.UiState.vizScreen
-
-            Theme { id: vizTheme }
-
-            anchors { top: Comp.UiState.barDirection !== "bottom"; bottom: Comp.UiState.barDirection === "bottom"; left: true }
-            // 居中锚定 + 屏幕边缘钳制：左侧收起后 pill 左移，anchor-w/2 会成负数；
-            // modelData.width 兜底 99999（取不到时退化为只钳左缘，原行为不变）
-            margins { top: Comp.UiState.barDirection === "bottom" ? 0 : 52; bottom: Comp.UiState.barDirection === "bottom" ? 52 : 0; left: Math.max(0, Math.min(((Comp.UiState.anchorMap[Comp.UiState.popupGeom.viz.anchor] || {})[modelData.name] || 0) - Comp.UiState.popupGeom.viz.w / 2, (modelData.width || 99999) - Comp.UiState.popupGeom.viz.w)) }
-            implicitWidth: 480
-            // 卡片高度跟内容走（dance 模式多一排编排选项）
-            implicitHeight: vizCard.implicitHeight
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-            Comp.VizCard {
-                id: vizCard
-                anchors.fill: parent
-                theme: vizTheme
-                onRequestClose: Comp.UiState.vizOpen = false
-            }
-        }
-    }
-
-    // 音量滑动条 overlay：横向锚到音量 pill 下方；竖向贴栏外侧、对齐胶囊中心
-    // （天气面板同款地基：anchorMapY 取胶囊中心 Y，沿长轴夹取、上下缘各留 8px）
-    Variants {
-        model: Quickshell.screens
-        PanelWindow {
-            required property var modelData
-            screen: modelData
-            visible: Comp.UiState.volOpen && modelData.name === Comp.UiState.volScreen
-
-            Theme { id: volTheme }
-
-            property bool isVert: Comp.UiState.barDirection === "left" || Comp.UiState.barDirection === "right"
-            property real anchorY: ((Comp.UiState.anchorMapY[Comp.UiState.popupGeom.vol.anchor] || {})[modelData.name] || 0)
-            property real cardW: isVert ? Comp.UiState.popupGeom.vol.vw : Comp.UiState.popupGeom.vol.w
-            property real cardH: isVert ? Comp.UiState.popupGeom.vol.vh : 68
-            anchors { top: Comp.UiState.barDirection !== "bottom"; bottom: Comp.UiState.barDirection === "bottom"; left: Comp.UiState.barDirection !== "right"; right: Comp.UiState.barDirection === "right" }
-            margins { top: isVert ? Math.max(8, Math.min(anchorY - cardH / 2, (modelData.height || 99999) - cardH - 8)) : (Comp.UiState.barDirection === "bottom" ? 0 : 52); bottom: Comp.UiState.barDirection === "bottom" ? 52 : 0; left: isVert ? (Comp.UiState.barDirection === "left" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0) : Math.max(0, ((Comp.UiState.anchorMap[Comp.UiState.popupGeom.vol.anchor] || {})[modelData.name] || 0) - Comp.UiState.popupGeom.vol.w / 2); right: Comp.UiState.barDirection === "right" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0 }
-            implicitWidth: cardW
-            implicitHeight: cardH
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-            Comp.VolCard {
-                anchors.fill: parent
-                theme: volTheme
-                vertical: isVert
-                onRequestClose: Comp.UiState.volOpen = false
-            }
-        }
-    }
-
     // 通知 toast 栈（右上，主屏）：右缘对齐，不依赖铃铛锚点；
     // server 过期自动收，点击手动 dismiss
     Variants {
@@ -725,40 +633,6 @@ ShellRoot {
         }
     }
 
-    // 亮度滑动条 overlay：横向锚到亮度 pill 下方；竖向贴栏外侧、对齐胶囊中心
-    // （天气面板同款地基：anchorMapY 取胶囊中心 Y，沿长轴夹取、上下缘各留 8px）
-    Variants {
-        model: Quickshell.screens
-        PanelWindow {
-            required property var modelData
-            screen: modelData
-            visible: Comp.UiState.briOpen && modelData.name === Comp.UiState.briScreen
-
-            Theme { id: briTheme }
-
-            property bool isVert: Comp.UiState.barDirection === "left" || Comp.UiState.barDirection === "right"
-            property real anchorY: ((Comp.UiState.anchorMapY[Comp.UiState.popupGeom.bri.anchor] || {})[modelData.name] || 0)
-            property real cardW: isVert ? Comp.UiState.popupGeom.bri.vw : Comp.UiState.popupGeom.bri.w
-            property real cardH: isVert ? Comp.UiState.popupGeom.bri.vh : 68
-            anchors { top: Comp.UiState.barDirection !== "bottom"; bottom: Comp.UiState.barDirection === "bottom"; left: Comp.UiState.barDirection !== "right"; right: Comp.UiState.barDirection === "right" }
-            margins { top: isVert ? Math.max(8, Math.min(anchorY - cardH / 2, (modelData.height || 99999) - cardH - 8)) : (Comp.UiState.barDirection === "bottom" ? 0 : 52); bottom: Comp.UiState.barDirection === "bottom" ? 52 : 0; left: isVert ? (Comp.UiState.barDirection === "left" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0) : Math.max(0, ((Comp.UiState.anchorMap[Comp.UiState.popupGeom.bri.anchor] || {})[modelData.name] || 0) - Comp.UiState.popupGeom.bri.w / 2); right: Comp.UiState.barDirection === "right" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0 }
-            implicitWidth: cardW
-            implicitHeight: cardH
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-
-            Comp.BriCard {
-                anchors.fill: parent
-                theme: briTheme
-                isExternal: Comp.UiState.briExternal
-                vertical: isVert
-                onRequestClose: Comp.UiState.briOpen = false
-            }
-        }
-    }
-
     // 控制中心 overlay（Reddit 风格，notch 式顶栏悬挂）：点时钟打开。
     // 仿 diegomalagrida TopShell：窗口常驻（内容自己淡入淡出，退出也有动画），
     // 面板贴顶栏下方、水平居中（时钟在正中，面板从正中长出），不再居中浮在屏幕中央。
@@ -784,11 +658,24 @@ ShellRoot {
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
             Comp.RedditControlCenter {
+                id: ccPanel
                 anchors.fill: parent
                 theme: ccTheme
                 screenName: modelData.name
                 active: Comp.UiState.ccOpen && modelData.name === Comp.UiState.ccScreen
                 onRequestClose: Comp.UiState.ccOpen = false
+            }
+            // 胶囊点进控制中心指定页（UiState.openCCPage 经 ccTargetPage 发请求）：
+            // 只响应本屏的请求（双屏各有一个实例），切完页把请求清回 -1，
+            // 这样下次点同一页也能重新触发（用户在页内切走后点胶囊能切回来）。
+            Connections {
+                target: Comp.UiState
+                function onCcTargetPageChanged() {
+                    if (Comp.UiState.ccTargetPage >= 0 && modelData.name === Comp.UiState.ccScreen) {
+                        ccPanel.currentPage = Comp.UiState.ccTargetPage;
+                        Comp.UiState.ccTargetPage = -1;
+                    }
+                }
             }
         }
     }

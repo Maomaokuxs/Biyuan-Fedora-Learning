@@ -15,7 +15,7 @@ ScriptPill {
     execCmd: Exec.commonDir + "/audio.sh"
     pollInterval: 2000
 
-    onLeftClicked: UiState.toggleVol(root.screenName)
+    onLeftClicked: UiState.openCCPage(root.screenName, 2)
     onRightClicked: Exec.run(["pavucontrol"])
     onMiddleClicked: {
         Exec.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"]);
