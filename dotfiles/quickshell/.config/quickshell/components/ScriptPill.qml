@@ -6,6 +6,10 @@ Pill {
     id: root
     property string execCmd: ""
     property int pollInterval: 2000
+    // 右键强制刷新命令：设了它时，右键先在后台跑这条命令（不卡栏），跑完
+    // 再补刷本胶囊（重跑 execCmd 读新数据）。不设时右键行为不变（只补刷）。
+    // 天气胶囊用它跑 weather.py --fetch，绕过 30 分钟缓存新鲜期。
+    property string refreshCmd: ""
     property string pillClass: ""
     // 配色全部走绑定：命令式赋值会打断绑定，换壁纸就再也跟不上了——
     // 之前 inhibit 高亮深字压深底、fcitx 纯文本输出吃不到主题色，都是这个根因。
@@ -57,7 +61,14 @@ Pill {
     onScrollUp: root.refresh()
     onScrollDown: root.refresh()
     onLeftClicked: root.refresh()
-    onRightClicked: root.refresh()
+    onRightClicked: {
+        if (root.frozen)
+            return;
+        if (root.refreshCmd !== "" && !rightRunner.running)
+            rightRunner.running = true;
+        else
+            root.refresh();
+    }
     onMiddleClicked: root.refresh()
 
     Process {
@@ -83,6 +94,16 @@ Pill {
                     root.pillText = raw;
                 }
             }
+        }
+    }
+
+    // 右键强制刷新执行器：refreshCmd 跑完（onStreamFinished）才补刷，
+    // 慢命令（如 weather.py --fetch 约 10 秒）也不会错过新数据。
+    Process {
+        id: rightRunner
+        command: ["bash", "-c", root.refreshCmd]
+        stdout: StdioCollector {
+            onStreamFinished: root.refresh()
         }
     }
 }

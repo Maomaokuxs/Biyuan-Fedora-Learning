@@ -2212,6 +2212,9 @@ Item {
             anchorScreen: root.screenName
             execCmd: Comp.Exec.commonDir + "/weather.py"
             pollInterval: 1800000
+            // 右键强制刷新：后台跑 --fetch 绕过 30 分钟缓存新鲜期，跑完补刷胶囊；
+            // 缓存与胶囊一起更新，面板下次打开读到新数据。左键行为不动。
+            refreshCmd: Comp.Exec.commonDir + "/weather.py --fetch"
             // 左键开/关天气下拉面板（原 kitty wttr.in 让位给面板，数据同源 weather.json）
             onLeftClicked: Comp.UiState.toggleWeather(root.screenName)
             onDragStarted: pid => root.pillDragStart(pid)
