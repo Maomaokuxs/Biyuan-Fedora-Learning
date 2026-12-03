@@ -1,7 +1,7 @@
 #!/bin/bash
 # theme-sync.sh — 统一配色分发引擎
 #
-# 依赖: sudo dnf install -y hellwal kde-material-you-colors jq libnotify awww
+# 依赖: sudo dnf install -y huehub jq libnotify awww
 
 # 优先级隔离：最低 CPU/IO 优先级，避免取色抢占 awww 渲染（不锁核，交给调度器）
 # 哨兵变量防止重执行后再次进入自身（否则无限 exec 循环）
@@ -128,7 +128,7 @@ if [ -z "$WALLPAPER" ] || [ ! -f "$WALLPAPER" ]; then
     exit 1
 fi
 
-# 高分辨率优化：只解一次原图生成工作小图（最长边 1024），后续 hellwal/亮度/KDE 全用它
+# 高分辨率优化：只解一次原图生成工作小图（最长边 1024），后续 huehub palette/KDE 全用它
 # 同一壁纸直接复用缓存，避免每次 ffmpeg 重解 9K 原图
 mkdir -p "$HOME/.cache/by-mgr"
 WORK_CACHE="$HOME/.cache/by-mgr/work-small.png"
@@ -235,58 +235,93 @@ elif ! $IN_KDE; then
 fi
 
 # ==========================================
-# 1. 内存取色与拦截兜底
+# 1. 取色：huehub palette --json（只取色，不分发）
 # ==========================================
-if ! $PREVIEW; then echo ">> 正在分析壁纸色彩 (内存处理)..."; fi
-# --preview 时跳过终端调色板广播：hellwal 默认会把算出的调色板以 wall
-# 广播出去，kded6 的 kwrited 会转成“本地系统消息服务”通知 → 提示音。
-# 预览只是算算色，不需要发声；正常换壁纸保留广播（换壁纸的提示音）。
-if $PREVIEW; then HELLWAL_TERM=(--skip-term-colors); else HELLWAL_TERM=(); fi
-# hellwal 的解码器不支持 webp/avif，且扩展名经常是伪装的（png 实为 webp 等）。
-# 策略：先直接解码，失败则无条件用 ffmpeg 转码为 png 后重试。
-convert_to_png() {
-    local src="$1" dst="$2"
-    command -v ffmpeg &>/dev/null && timeout 30 ffmpeg -y -loglevel error -i "$src" -frames:v 1 "$dst" 2>/dev/null && [ -s "$dst" ]
-}
+# huehub 是颜色中转站：本脚本调 `huehub palette --json` 拿调色板 JSON
+#（16 色 + special.background/foreground/cursor，wallust/hellwal 引擎
+# 回落由 huehub 内部处理）；昼夜推导直接调 `huehub palette --theme-json`
+# 拿结果（推导只在 huehub src/theme.rs 里一份，不再用 python 复算），
+# 分发仍由本脚本做，不再调 `huehub apply`。
+# 选色契约（与 huehub apply 的 resolve_selection 一致）：
+#   palette-mode=default 且 default-palette.json 存在 → 两昼夜都用该静态调色板；
+#   否则 selected-palette.json 存在且非空 → 仅当前昼夜用它，另一昼夜仍从壁纸取；
+#   否则两昼夜都从壁纸取。静态 default 时昼夜均值取调色板 background，
+#   其余情况取壁纸均值（与 huehub apply 的 average_for 一致）。
+if ! $PREVIEW; then echo ">> 正在分析壁纸色彩 (huehub palette)..."; fi
 
-JSON_DATA=$(hellwal "${HELLWAL_TERM[@]}" -i "$WORK_SMALL" -j 2>/dev/null)
-if [ -z "$JSON_DATA" ] && [ "$WORK_SMALL" != "$WALLPAPER" ]; then
-    _debug "small image decode failed, retry original"
-    JSON_DATA=$(hellwal "${HELLWAL_TERM[@]}" -i "$WALLPAPER" -j 2>/dev/null)
-fi
-if [ -z "$JSON_DATA" ]; then
-    _debug "direct decode failed, converting via ffmpeg"
-    TMP_PNG=$(mktemp /tmp/by-mgr-XXXXXX.png)
-    if convert_to_png "$WALLPAPER" "$TMP_PNG"; then
-        JSON_DATA=$(hellwal "${HELLWAL_TERM[@]}" -i "$TMP_PNG" -j 2>/dev/null)
-    fi
-    [ -n "$TMP_PNG" ] && rm -f "$TMP_PNG"
-fi
-_debug "hellwal returned $(echo $JSON_DATA | wc -c) bytes"
-
-if [ -z "$JSON_DATA" ]; then
-    if ! $PREVIEW; then
-        echo -e "\033[0;31mhellwal 无法解析该壁纸（格式不支持或文件损坏），已保留原配色。\033[0m"
-        notify-send -i dialog-error "主题同步失败" "hellwal 无法解析: $(basename "$WALLPAPER")" -t 5000 2>/dev/null &
-    fi
-    exit 1
-fi
-
-BG=$(echo "$JSON_DATA" | jq -r '.special.background // .colors.color0 // "#1e1e2e"')
-FG=$(echo "$JSON_DATA" | jq -r '.special.foreground // .colors.color15 // "#ffffff"')
-ACCENT=$(echo "$JSON_DATA" | jq -r '.colors.color4 // "#89b4fa"')
-MUTED=$(echo "$JSON_DATA" | jq -r '.colors.color8 // .colors.color0 // "#45475a"')
-
-[[ "$MUTED" == "#000000" || "$MUTED" == "#111111" ]] && MUTED="#2a2b3c"
-[[ "$BG" == "#000000" || "$BG" == "#111111" ]] && BG="#1e1e2e"
-
-# 昼夜联动：夜间用原始深色取色；日间无条件翻为浅色主题（不设亮度阈值）
+# 昼夜：读 gsettings 判
 THEME_NIGHT=false
 [ "$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null)" = "'prefer-dark'" ] && THEME_NIGHT=true
 _debug "theme mode night=$THEME_NIGHT"
-if ! $THEME_NIGHT; then
-    # 日间浅色：底近白但带壁纸主色，强调直接用粉色系 color5，辅色由强调向底调和
-    read AVGHEX < <(python3 - "$WORK_SMALL" <<'PY'
+if $THEME_NIGHT; then MODE_FLAG="--dark"; OTHER_MODE_FLAG="--light"; else MODE_FLAG="--light"; OTHER_MODE_FLAG="--dark"; fi
+
+# theme-engine=off 短路：不取色、不分发（壁纸编排已在前面完成）。--preview
+# 时按失败处理（不输出 JSON，静默 exit 1），与旧预览失败行为一致。
+ENGINE_SETTING="${THEME_ENGINE:-$(cat "$HOME/.config/by-mgr/theme-engine" 2>/dev/null)}"
+ENGINE_SETTING="$(printf '%s' "$ENGINE_SETTING" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+if [ "$ENGINE_SETTING" = "off" ]; then
+    _debug "theme-engine=off, skip color sync"
+    if $PREVIEW; then exit 1; else exit 0; fi
+fi
+
+DEFAULT_PALETTE="$HOME/.config/by-mgr/default-palette.json"
+SELECTED_PALETTE="$HOME/.cache/by-mgr/selected-palette.json"
+PALETTE_MODE="$(cat "$HOME/.config/by-mgr/palette-mode" 2>/dev/null | tr -d '[:space:]')"
+PALETTE_SRC="wallpaper"
+if [ "$PALETTE_MODE" = "default" ] && [ -f "$DEFAULT_PALETTE" ]; then
+    PALETTE_SRC="default"
+elif [ -s "$SELECTED_PALETTE" ]; then
+    PALETTE_SRC="selected"
+fi
+_debug "palette source: $PALETTE_SRC (mode=$PALETTE_MODE)"
+
+# 取一昼夜的调色板 JSON（$1: --light|--dark）。失败时 stderr 进 $HUEHUB_ERR 供报错用。
+HUEHUB_ERR=$(mktemp /tmp/by-mgr-huehub-err-XXXXXX)
+huehub_palette_json() {
+    local flag="$1"
+    if [ "$PALETTE_SRC" = "default" ]; then
+        huehub palette --json "$flag" --palette "$DEFAULT_PALETTE" 2>"$HUEHUB_ERR"
+    elif [ "$PALETTE_SRC" = "selected" ] && [ "$flag" = "$MODE_FLAG" ]; then
+        huehub palette --json "$flag" --palette "$SELECTED_PALETTE" 2>"$HUEHUB_ERR"
+    else
+        huehub palette --json "$flag" --wallpaper "$WORK_SMALL" 2>"$HUEHUB_ERR"
+    fi
+}
+huehub_fail() {  # $1: 哪一步
+    local reason
+    reason=$(head -1 "$HUEHUB_ERR" 2>/dev/null | sed 's/^huehub: //')
+    [ -n "$reason" ] || reason="huehub palette 取色失败"
+    _debug "huehub failed ($1): $reason"
+    if ! $PREVIEW; then
+        echo -e "\033[0;31m$reason，已保留原配色。\033[0m"
+        notify-send -i dialog-error "主题同步失败" "$reason" -t 5000 2>/dev/null &
+    fi
+    rm -f "$HUEHUB_ERR"
+    exit 1
+}
+
+JSON_DATA=$(huehub_palette_json "$MODE_FLAG")
+if [ $? -ne 0 ] || [ -z "$JSON_DATA" ]; then huehub_fail "palette($MODE_FLAG)"; fi
+_debug "huehub palette returned $(echo "$JSON_DATA" | wc -c) bytes"
+
+# 另一昼夜的调色板（只为 KDE 的另一套 .colors；失败只告警，不致命，
+# 沿用磁盘上另一套旧文件）。--preview 不取。
+OTHER_JSON_DATA=""
+if ! $PREVIEW; then
+    OTHER_JSON_DATA=$(huehub_palette_json "$OTHER_MODE_FLAG")
+    if [ $? -ne 0 ] || [ -z "$OTHER_JSON_DATA" ]; then
+        echo -e "\033[0;33m另一昼夜取色失败，仅生成当前昼夜的 .colors（KDE 另一套沿用旧文件）\033[0m"
+        _debug "other mode palette failed, KDE other file skipped"
+        OTHER_JSON_DATA=""
+    fi
+fi
+
+# 壁纸均值（huehub 的 average_color）：PIL 32x32 均值，与 huehub 算出的一致
+#（实测同缩略图均为 #cfb4b7）。静态 default 时取调色板 background。
+if [ "$PALETTE_SRC" = "default" ]; then
+    AVGHEX=$(echo "$JSON_DATA" | jq -r '.special.background // "#808080"' | tr -d '#')
+else
+    AVGHEX=$(python3 - "$WORK_SMALL" <<'PY' 2>/dev/null
 import sys
 try:
     from PIL import Image
@@ -299,25 +334,63 @@ except Exception:
     print('808080')
 PY
 )
-    ACCENT5=$(echo "$JSON_DATA" | jq -r '.colors.color5 // .colors.color4 // "#d8979f"')
-    read BG FG ACCENT MUTED < <(python3 - "$AVGHEX" "$ACCENT5" <<'PY'
-import sys, colorsys
-h = sys.argv[1]
-r, g, b = (int(h[i:i+2], 16) for i in (0, 2, 4))
-bg = tuple(round(c*0.15 + 255*0.85) for c in (r, g, b))
-# 文字：取壁纸同色相、明度 0.3 的深灰，绝不用纯黑/近黑；冲突时只调模块色
-ah, _, as_ = colorsys.rgb_to_hls(r/255, g/255, b/255)
-fr, fg_, fb = colorsys.hls_to_rgb(ah, 0.3, min(as_, 0.5))
-fg = (round(fr*255), round(fg_*255), round(fb*255))
-acc = sys.argv[2] if sys.argv[2].startswith('#') else '#d8979f'
-ah = acc.lstrip('#')
-acc = tuple(int(ah[i:i+2], 16) for i in (0, 2, 4))
-mut = tuple(round(ac*0.5 + bc*0.5) for ac, bc in zip(acc, bg))
-f = lambda t: '#%02x%02x%02x' % t
-print(f(bg), f(fg), f(acc), f(mut))
-PY
-)
-    _debug "day light theme: BG=$BG FG=$FG ACCENT=$ACCENT MUTED=$MUTED"
+fi
+
+# 昼夜推导：直接调 huehub palette --theme-json 拿推导结果（推导只在
+# huehub 里一份，见 src/theme.rs derive_day/derive_night）。与
+# huehub_palette_json 同源，但额外传 --wallpaper 让 huehub 用壁纸均值
+# 做昼夜推导（default 时不传，沿用调色板 background）。
+# 另一昼夜失败只告警、不致命（KDE 另一套沿用旧文件）；--preview 只取当前昼夜。
+huehub_theme_json() {
+    local flag="$1"
+    if [ "$PALETTE_SRC" = "default" ]; then
+        huehub palette --theme-json "$flag" --palette "$DEFAULT_PALETTE" 2>"$HUEHUB_ERR"
+    elif [ "$PALETTE_SRC" = "selected" ] && [ "$flag" = "$MODE_FLAG" ]; then
+        huehub palette --theme-json "$flag" --palette "$SELECTED_PALETTE" --wallpaper "$WORK_SMALL" 2>"$HUEHUB_ERR"
+    else
+        huehub palette --theme-json "$flag" --wallpaper "$WORK_SMALL" 2>"$HUEHUB_ERR"
+    fi
+}
+parse_theme_json() {  # $1: theme-json 输出；$2: 前缀 DAY|NIGHT
+    local j="$1" p="$2"
+    printf -v "${p}_BG" '%s' "$(echo "$j" | jq -r '.bg // empty')"
+    printf -v "${p}_FG" '%s' "$(echo "$j" | jq -r '.fg // empty')"
+    printf -v "${p}_ACCENT" '%s' "$(echo "$j" | jq -r '.accent // empty')"
+    printf -v "${p}_MUTED" '%s' "$(echo "$j" | jq -r '.muted // empty')"
+}
+DAY_BG=""; DAY_FG=""; DAY_ACCENT=""; DAY_MUTED=""
+NIGHT_BG=""; NIGHT_FG=""; NIGHT_ACCENT=""; NIGHT_MUTED=""
+CUR_TJ=$(huehub_theme_json "$MODE_FLAG")
+if [ $? -ne 0 ] || [ -z "$CUR_TJ" ]; then huehub_fail "theme-json($MODE_FLAG)"; fi
+OTHER_TJ=""
+if ! $PREVIEW; then
+    OTHER_TJ=$(huehub_theme_json "$OTHER_MODE_FLAG")
+    if [ $? -ne 0 ] || [ -z "$OTHER_TJ" ]; then
+        echo -e "\033[0;33m另一昼夜推导失败，仅生成当前昼夜的 .colors（KDE 另一套沿用旧文件）\033[0m"
+        _debug "other mode theme-json failed, KDE other file skipped"
+        OTHER_TJ=""
+    fi
+fi
+if [ "$MODE_FLAG" = "--light" ]; then
+    parse_theme_json "$CUR_TJ" DAY
+    [ -n "$OTHER_TJ" ] && parse_theme_json "$OTHER_TJ" NIGHT
+else
+    parse_theme_json "$CUR_TJ" NIGHT
+    [ -n "$OTHER_TJ" ] && parse_theme_json "$OTHER_TJ" DAY
+fi
+if $THEME_NIGHT; then
+    BG=$NIGHT_BG; FG=$NIGHT_FG; ACCENT=$NIGHT_ACCENT; MUTED=$NIGHT_MUTED
+else
+    BG=$DAY_BG; FG=$DAY_FG; ACCENT=$DAY_ACCENT; MUTED=$DAY_MUTED
+fi
+
+if [[ ! "$BG" =~ ^# ]] || [[ ! "$ACCENT" =~ ^# ]]; then
+    if ! $PREVIEW; then echo -e "\033[0;31m提取颜色失败。\033[0m"; fi
+    rm -f "$HUEHUB_ERR"
+    exit 1
+fi
+
+if ! $THEME_NIGHT; then
     # Kitty 专用底：只兑 35% 白，保留 65% 壁纸主色，半透明下仍看得出主色调
     KITTY_BG=$(python3 - "$AVGHEX" <<'PY'
 import sys
@@ -327,112 +400,22 @@ print('#%02x%02x%02x' % tuple(round(c*0.65 + 255*0.35) for c in (r, g, b)))
 PY
 )
     _debug "kitty day bg=$KITTY_BG"
-else
-    read BG FG < <(python3 - "$BG" "$FG" <<'PY'
-import sys
-
-def lum(h):
-    h = h.lstrip('#')
-    lin = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
-    r, g, b = (lin(int(h[i:i + 2], 16) / 255) for i in (0, 2, 4))
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-def ratio(a, b):
-    la, lb = sorted((lum(a), lum(b)), reverse=True)
-    return (la + 0.05) / (lb + 0.05)
-
-def mix(c1, c2, t):
-    c1, c2 = c1.lstrip('#'), c2.lstrip('#')
-    return '#' + ''.join(f'{round(int(c1[i:i+2], 16) * (1-t) + int(c2[i:i+2], 16) * t):02x}' for i in (0, 2, 4))
-
-bg, fg = sys.argv[1:3]
-if lum(bg) > 0.22:
-    bg = mix(bg, '#101216', 0.78)
-if ratio(fg, bg) < 4.5:
-    fg = '#f5f5f5' if lum(bg) < 0.4 else '#1a1a1a'
-print(bg, fg)
-PY
-)
-    _debug "night contrast theme: BG=$BG FG=$FG"
 fi
 
-if [[ ! "$BG" =~ ^# ]] || [[ ! "$ACCENT" =~ ^# ]]; then
-    if ! $PREVIEW; then echo -e "\033[0;31m提取颜色失败。\033[0m"; fi
-    exit 1
-fi
-
-# 对比度守卫：accent/muted 既要与背景区分，也要与文字区分
-# （uptodate 等模块用色块底配文字色）；不足时分别向另一侧调和。
-ADJ=$(python3 - "$BG" "$FG" "$ACCENT" "$MUTED" "$THEME_NIGHT" <<'PY'
-import sys
-
-def lum(h):
-    h = h.lstrip('#')
-    lin = lambda c: c/12.92 if c <= 0.03928 else ((c+0.055)/1.055)**2.4
-    r, g, b = (lin(int(h[i:i+2], 16)/255) for i in (0, 2, 4))
-    return 0.2126*r + 0.7152*g + 0.0722*b
-
-def ratio(a, b):
-    la, lb = sorted((lum(a), lum(b)), reverse=True)
-    return (la+0.05)/(lb+0.05)
-
-def mix(c1, c2, t):
-    c1, c2 = c1.lstrip('#'), c2.lstrip('#')
-    return '#' + ''.join(f'{round(int(c1[i:i+2],16)*(1-t)+int(c2[i:i+2],16)*t):02x}' for i in (0, 2, 4))
-
-bg, fg, acc, mut = sys.argv[1:5]
-night = sys.argv[5] == 'true' if len(sys.argv) > 5 else True
-for _ in range(6):
-    if ratio(bg, acc) < 1.8: acc = mix(acc, fg, 0.3)
-    if ratio(bg, mut) < 1.5: mut = mix(mut, fg, 0.3)
-    if not night:
-        if ratio(fg, acc) < 1.8: acc = mix(acc, bg, 0.3)
-        if ratio(fg, mut) < 1.8: mut = mix(mut, bg, 0.3)
-print(acc, mut)
-PY
-)
-ACCENT=$(echo "$ADJ" | cut -d' ' -f1)
-MUTED=$(echo "$ADJ" | cut -d' ' -f2)
-_debug "contrast guard: ACCENT=$ACCENT MUTED=$MUTED"
-
-# --preview 干跑出口：最终四色已算出（与实际应用同一段取色 + 昼夜后处理 +
-# 对比度守卫），只打印这一行 JSON 到 stdout 就退出；之后 KDE/GTK/kitty/fcitx
+# --preview 干跑出口：最终四色已算出（与实际应用同一段取色 + 昼夜推导），
+# 只打印这一行 JSON 到 stdout 就退出；之后 KDE/GTK/kitty/fcitx
 # 分发与 global-palette.env 落盘一概不跑。
 if $PREVIEW; then
     printf '{"bg":"%s","fg":"%s","accent":"%s","muted":"%s"}\n' "$BG" "$FG" "$ACCENT" "$MUTED"
+    rm -f "$HUEHUB_ERR"
     exit 0
 fi
 
 echo -e "\033[0;32m调色板生成成功！\033[0m"
 _debug "colors: BG=$BG FG=$FG ACCENT=$ACCENT MUTED=$MUTED"
 echo "   背景: $BG | 文字: $FG | 强调色: $ACCENT | 辅色: $MUTED"
+rm -f "$HUEHUB_ERR"
 
-# 生成 KDE 配色方案（跟随昼夜模式显式指定明暗，使 Plasma 与 GNOME 一致，避免 kded 回写 color-scheme）
-# 注意：原图可达 9K，直接喂会拖慢 20 秒+甚至 OOM，先缩到 512px 再喂，并加 20 秒超时
-KDE_MODE="--light"
-$THEME_NIGHT && KDE_MODE="--dark"
-KDE_SMALL=$(mktemp /tmp/by-mgr-kde-XXXXXX.png)
-python3 - "$WORK_SMALL" "$KDE_SMALL" <<'PY' 2>/dev/null
-import sys
-try:
-    from PIL import Image
-    img = Image.open(sys.argv[1]).convert('RGB')
-    img.thumbnail((512, 512))
-    img.save(sys.argv[2])
-except Exception:
-    pass
-PY
-[ -s "$KDE_SMALL" ] || KDE_SMALL="$WALLPAPER"
-if $IN_KDE && command -v kde-material-you-colors &>/dev/null; then
-    echo "正在应用 KDE Plasma Material You 配色..."
-    (setsid timeout -k 5 20 kde-material-you-colors -f "$KDE_SMALL" $KDE_MODE >/dev/null 2>&1 &)
-    _debug "kde-material-you-colors called ($KDE_MODE)"
-elif command -v kde-material-you-colors &>/dev/null; then
-    echo "正在生成 KDE 配色方案..."
-    (setsid timeout -k 5 20 kde-material-you-colors -f "$KDE_SMALL" $KDE_MODE >/dev/null 2>&1 &)
-    _debug "kde-material-you-colors (niri) called ($KDE_MODE)"
-fi
-if [ "$KDE_SMALL" != "$WALLPAPER" ]; then (sleep 60; rm -f "$KDE_SMALL") >/dev/null 2>&1 & fi
 
 # ==========================================
 # 2. 核心：生成全系统唯一的中央色彩数据库
@@ -444,7 +427,7 @@ exec 9>"$HOME/.cache/by-mgr/theme-sync.lock"
 # 防 fd 泄漏说明：FD_CLOEXEC 是各进程自有属性，子进程设了也管不到 bash 手里的 fd，
 # 故不在此处设；真正的唯一长驻 spawn 点（J 段 fcitx5 重启）在调用处用 9>&- 断继承。
 # 世代号：快速连点（壁纸卡连击）时只让最后一次落地。
-# 慢任务（ffmpeg/hellwal）在锁外并发、耗时不一，若直接串行写盘，
+# 慢任务（ffmpeg/huehub palette）在锁外并发、耗时不一，若直接串行写盘，
 # 先点的可能后写完覆盖——表现为“点了蓝色最后停在粉色”。
 # 每次启动先登记世代，进锁后验旧：过期直接静默退出。
 RUN_ID="$$-$(date +%s%N)"
@@ -529,13 +512,502 @@ echo "   中央色彩数据库 -> $PALETTE_FILE"
 echo "正在为各应用分发色彩配置..."
 source "$PALETTE_FILE"
 
-# --- GTK (hud-breeze): colors generated from the central palette ---
-if [ -x "$HOME/.config/niri/scripts/theme-gtk-sync.py" ]; then
-    if [ "$THEME_NIGHT" = true ]; then
-        "$HOME/.config/niri/scripts/theme-gtk-sync.py" --dark || true
-    else
-        "$HOME/.config/niri/scripts/theme-gtk-sync.py" --light || true
+# --- GTK (hud-breeze)：colors.css 由中央调色板按 breeze 模板推导 ---
+# 逻辑与 huehub src/gtk.rs distribute_gtk 一致：84 个变量、同名同序，
+# 写 gtk-3.0 与 gtk-4.0 两份 colors.css；settings.ini 保 gtk-theme-name=hud-breeze。
+GTK_OUT=$(python3 - "$BG" "$FG" "$ACCENT" "$THEME_NIGHT" <<'PYEOF' 2>&1
+import os
+import sys
+
+VAR_ORDER = [
+    "borders_breeze", "content_view_bg_breeze", "error_color_backdrop_breeze",
+    "error_color_breeze", "error_color_insensitive_backdrop_breeze",
+    "error_color_insensitive_breeze", "insensitive_base_color_breeze",
+    "insensitive_base_fg_color_breeze", "insensitive_bg_color_breeze",
+    "insensitive_borders_breeze", "insensitive_fg_color_breeze",
+    "insensitive_selected_bg_color_breeze", "insensitive_selected_fg_color_breeze",
+    "insensitive_unfocused_bg_color_breeze", "insensitive_unfocused_fg_color_breeze",
+    "insensitive_unfocused_selected_bg_color_breeze",
+    "insensitive_unfocused_selected_fg_color_breeze", "link_color_breeze",
+    "link_visited_color_breeze", "success_color_backdrop_breeze",
+    "success_color_breeze", "success_color_insensitive_backdrop_breeze",
+    "success_color_insensitive_breeze", "theme_base_color_breeze",
+    "theme_bg_color_breeze", "theme_button_background_backdrop_breeze",
+    "theme_button_background_backdrop_insensitive_breeze",
+    "theme_button_background_insensitive_breeze",
+    "theme_button_background_normal_breeze",
+    "theme_button_decoration_focus_backdrop_breeze",
+    "theme_button_decoration_focus_backdrop_insensitive_breeze",
+    "theme_button_decoration_focus_breeze",
+    "theme_button_decoration_focus_insensitive_breeze",
+    "theme_button_decoration_hover_backdrop_breeze",
+    "theme_button_decoration_hover_backdrop_insensitive_breeze",
+    "theme_button_decoration_hover_breeze",
+    "theme_button_decoration_hover_insensitive_breeze",
+    "theme_button_foreground_active_backdrop_breeze",
+    "theme_button_foreground_active_backdrop_insensitive_breeze",
+    "theme_button_foreground_active_breeze",
+    "theme_button_foreground_active_insensitive_breeze",
+    "theme_button_foreground_backdrop_breeze",
+    "theme_button_foreground_backdrop_insensitive_breeze",
+    "theme_button_foreground_insensitive_breeze",
+    "theme_button_foreground_normal_breeze", "theme_fg_color_breeze",
+    "theme_header_background_backdrop_breeze", "theme_header_background_breeze",
+    "theme_header_background_light_breeze", "theme_header_foreground_backdrop_breeze",
+    "theme_header_foreground_breeze",
+    "theme_header_foreground_insensitive_backdrop_breeze",
+    "theme_header_foreground_insensitive_breeze",
+    "theme_hovering_selected_bg_color_breeze", "theme_selected_bg_color_breeze",
+    "theme_selected_fg_color_breeze", "theme_text_color_breeze",
+    "theme_titlebar_background_backdrop_breeze", "theme_titlebar_background_breeze",
+    "theme_titlebar_background_light_breeze",
+    "theme_titlebar_foreground_backdrop_breeze", "theme_titlebar_foreground_breeze",
+    "theme_titlebar_foreground_insensitive_backdrop_breeze",
+    "theme_titlebar_foreground_insensitive_breeze",
+    "theme_unfocused_base_color_breeze", "theme_unfocused_bg_color_breeze",
+    "theme_unfocused_fg_color_breeze",
+    "theme_unfocused_selected_bg_color_alt_breeze",
+    "theme_unfocused_selected_bg_color_breeze",
+    "theme_unfocused_selected_fg_color_breeze", "theme_unfocused_text_color_breeze",
+    "theme_unfocused_view_bg_color_breeze", "theme_unfocused_view_text_color_breeze",
+    "theme_view_active_decoration_color_breeze",
+    "theme_view_hover_decoration_color_breeze", "tooltip_background_breeze",
+    "tooltip_border_breeze", "tooltip_text_breeze", "unfocused_borders_breeze",
+    "unfocused_insensitive_borders_breeze", "warning_color_backdrop_breeze",
+    "warning_color_breeze", "warning_color_insensitive_backdrop_breeze",
+    "warning_color_insensitive_breeze",
+]
+
+
+def parse_hex(h):
+    h = h.lstrip('#')
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def to_hex(c):
+    return '#%02x%02x%02x' % c
+
+
+def mix(a, b, t):
+    return tuple(max(0, min(255, int(round(x + (y - x) * t)))) for x, y in zip(a, b))
+
+
+def lum(c):
+    def lin(v):
+        v = v / 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(v) for v in c)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    la, lb = sorted((lum(a), lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def build_vars(bg, fg, accent, dark):
+    black, white = (0, 0, 0), (255, 255, 255)
+    base = mix(bg, black, 0.30) if dark else mix(bg, white, 0.55)
+    sel_fg = fg if contrast(accent, fg) >= contrast(accent, bg) else bg
+    ins_fg = mix(bg, fg, 0.40)
+    ins_base_fg = mix(bg, fg, 0.52)
+    borders = mix(bg, fg, 0.22)
+    btn_bg = mix(bg, fg, 0.07)
+    if dark:
+        error, warning, success = (255, 110, 129), (255, 115, 74), (100, 176, 70)
+        link, link_v = (111, 159, 231), (217, 125, 207)
+    else:
+        error, warning, success = (224, 27, 36), (230, 97, 0), (46, 194, 126)
+        link, link_v = (28, 113, 216), (145, 65, 172)
+    v = {}
+    v['borders_breeze'] = borders
+    v['content_view_bg_breeze'] = base
+    v['error_color_backdrop_breeze'] = error
+    v['error_color_breeze'] = error
+    v['error_color_insensitive_backdrop_breeze'] = mix(bg, error, 0.50)
+    v['error_color_insensitive_breeze'] = mix(bg, error, 0.50)
+    v['insensitive_base_color_breeze'] = base
+    v['insensitive_base_fg_color_breeze'] = ins_base_fg
+    v['insensitive_bg_color_breeze'] = bg
+    v['insensitive_borders_breeze'] = mix(bg, fg, 0.13)
+    v['insensitive_fg_color_breeze'] = ins_fg
+    v['insensitive_selected_bg_color_breeze'] = mix(bg, accent, 0.30)
+    v['insensitive_selected_fg_color_breeze'] = ins_fg
+    v['insensitive_unfocused_bg_color_breeze'] = bg
+    v['insensitive_unfocused_fg_color_breeze'] = ins_fg
+    v['insensitive_unfocused_selected_bg_color_breeze'] = mix(bg, accent, 0.30)
+    v['insensitive_unfocused_selected_fg_color_breeze'] = ins_fg
+    v['link_color_breeze'] = link
+    v['link_visited_color_breeze'] = link_v
+    v['success_color_backdrop_breeze'] = success
+    v['success_color_breeze'] = success
+    v['success_color_insensitive_backdrop_breeze'] = mix(bg, success, 0.50)
+    v['success_color_insensitive_breeze'] = mix(bg, success, 0.50)
+    v['theme_base_color_breeze'] = base
+    v['theme_bg_color_breeze'] = bg
+    v['theme_button_background_backdrop_breeze'] = bg
+    v['theme_button_background_backdrop_insensitive_breeze'] = bg
+    v['theme_button_background_insensitive_breeze'] = bg
+    v['theme_button_background_normal_breeze'] = btn_bg
+    v['theme_button_decoration_focus_backdrop_breeze'] = accent
+    v['theme_button_decoration_focus_backdrop_insensitive_breeze'] = mix(bg, accent, 0.50)
+    v['theme_button_decoration_focus_breeze'] = accent
+    v['theme_button_decoration_focus_insensitive_breeze'] = mix(bg, accent, 0.50)
+    v['theme_button_decoration_hover_backdrop_breeze'] = accent
+    v['theme_button_decoration_hover_backdrop_insensitive_breeze'] = mix(bg, accent, 0.50)
+    v['theme_button_decoration_hover_breeze'] = accent
+    v['theme_button_decoration_hover_insensitive_breeze'] = mix(bg, accent, 0.50)
+    v['theme_button_foreground_active_backdrop_breeze'] = fg
+    v['theme_button_foreground_active_backdrop_insensitive_breeze'] = ins_fg
+    v['theme_button_foreground_active_breeze'] = sel_fg
+    v['theme_button_foreground_active_insensitive_breeze'] = ins_fg
+    v['theme_button_foreground_backdrop_breeze'] = fg
+    v['theme_button_foreground_backdrop_insensitive_breeze'] = ins_fg
+    v['theme_button_foreground_insensitive_breeze'] = ins_fg
+    v['theme_button_foreground_normal_breeze'] = fg
+    v['theme_fg_color_breeze'] = fg
+    v['theme_header_background_backdrop_breeze'] = bg
+    v['theme_header_background_breeze'] = bg
+    v['theme_header_background_light_breeze'] = bg
+    v['theme_header_foreground_backdrop_breeze'] = fg
+    v['theme_header_foreground_breeze'] = fg
+    v['theme_header_foreground_insensitive_backdrop_breeze'] = fg
+    v['theme_header_foreground_insensitive_breeze'] = fg
+    v['theme_hovering_selected_bg_color_breeze'] = mix(accent, fg, 0.30)
+    v['theme_selected_bg_color_breeze'] = accent
+    v['theme_selected_fg_color_breeze'] = sel_fg
+    v['theme_text_color_breeze'] = fg
+    v['theme_titlebar_background_backdrop_breeze'] = bg
+    v['theme_titlebar_background_breeze'] = bg
+    v['theme_titlebar_background_light_breeze'] = bg
+    v['theme_titlebar_foreground_backdrop_breeze'] = fg
+    v['theme_titlebar_foreground_breeze'] = fg
+    v['theme_titlebar_foreground_insensitive_backdrop_breeze'] = fg
+    v['theme_titlebar_foreground_insensitive_breeze'] = fg
+    v['theme_unfocused_base_color_breeze'] = base
+    v['theme_unfocused_bg_color_breeze'] = bg
+    v['theme_unfocused_fg_color_breeze'] = fg
+    v['theme_unfocused_selected_bg_color_alt_breeze'] = mix(bg, accent, 0.38)
+    v['theme_unfocused_selected_bg_color_breeze'] = mix(bg, accent, 0.38)
+    v['theme_unfocused_selected_fg_color_breeze'] = fg
+    v['theme_unfocused_text_color_breeze'] = fg
+    v['theme_unfocused_view_bg_color_breeze'] = bg
+    v['theme_unfocused_view_text_color_breeze'] = ins_base_fg
+    v['theme_view_active_decoration_color_breeze'] = mix(bg, accent, 0.45)
+    v['theme_view_hover_decoration_color_breeze'] = mix(bg, accent, 0.45)
+    v['tooltip_background_breeze'] = mix(bg, fg, 0.05)
+    v['tooltip_border_breeze'] = mix(bg, fg, 0.32)
+    v['tooltip_text_breeze'] = fg
+    v['unfocused_borders_breeze'] = mix(bg, fg, 0.18)
+    v['unfocused_insensitive_borders_breeze'] = mix(bg, fg, 0.13)
+    v['warning_color_backdrop_breeze'] = warning
+    v['warning_color_breeze'] = warning
+    v['warning_color_insensitive_backdrop_breeze'] = mix(bg, warning, 0.50)
+    v['warning_color_insensitive_breeze'] = mix(bg, warning, 0.50)
+    for k in VAR_ORDER:
+        assert k in v, 'missing breeze var: ' + k
+    return v
+
+
+def ensure_settings_ini(path):
+    try:
+        with open(path) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        lines = ['[Settings]']
+    out = []
+    seen_settings = False
+    done = False
+    for ln in lines:
+        s = ln.strip()
+        if s == '[Settings]':
+            seen_settings = True
+            out.append(ln)
+            continue
+        if s.startswith('gtk-theme-name'):
+            out.append('gtk-theme-name=hud-breeze')
+            done = True
+            continue
+        out.append(ln)
+    if not done:
+        if seen_settings:
+            try:
+                idx = out.index('[Settings]')
+            except ValueError:
+                idx = next((i for i, l in enumerate(out) if l.strip() == '[Settings]'), None)
+            if idx is not None:
+                out.insert(idx + 1, 'gtk-theme-name=hud-breeze')
+            else:
+                out.insert(0, 'gtk-theme-name=hud-breeze')
+        else:
+            out = ['[Settings]', 'gtk-theme-name=hud-breeze'] + out
+    parent = os.path.dirname(path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(path, 'w') as f:
+        f.write('\n'.join(out) + '\n')
+
+
+bg, fg, acc = parse_hex(sys.argv[1]), parse_hex(sys.argv[2]), parse_hex(sys.argv[3])
+dark = sys.argv[4] == 'true'
+vars = build_vars(bg, fg, acc, dark)
+css = '/* generated by theme-gtk-sync.py — do not edit by hand */\n'
+for k in VAR_ORDER:
+    css += '@define-color %s %s;\n' % (k, to_hex(vars[k]))
+home = os.environ['HOME']
+for sub in ('gtk-3.0', 'gtk-4.0'):
+    d = os.path.join(home, '.local/share/themes/hud-breeze', sub)
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, 'colors.css'), 'w') as f:
+        f.write(css)
+    ensure_settings_ini(os.path.join(home, '.config', sub, 'settings.ini'))
+print('hud-breeze colors written (%s)' % ('dark' if dark else 'light'))
+PYEOF
+)
+if [ $? -ne 0 ]; then
+    echo "   ( GTK 配色生成失败：$GTK_OUT )"
+    _debug "gtk failed: $GTK_OUT"
+else
+    echo "   GTK 配色 -> ~/.local/share/themes/hud-breeze/gtk-{3.0,4.0}/colors.css"
+fi
+# gsettings：失败只告警，不致命（与 huehub 的 set_gsettings_theme 一致）
+timeout 10 gsettings set org.gnome.desktop.interface gtk-theme hud-breeze >/dev/null 2>&1 \
+    || echo "   ( GTK 主题 gsettings 设置跳过)"
+
+# --- KDE (MaterialYou .colors)：按 huehub roles.rs + scheme_file.rs 生成 ---
+# 两昼夜的 .colors（及 2.colors 副本、darker-titlebar 变体）共 8 个文件，
+# 写 ~/.local/share/color-schemes/；再调 plasma-apply-colorscheme 应用当前昼夜
+#（先 2.colors、再主文件），并把所用文件的 SHA-1 写进 kdeglobals 的 ColorSchemeHash。
+# 另一昼夜取色失败时只生成当前昼夜那套，沿用磁盘上另一套旧文件。
+# plasma-apply-colorscheme 是 Qt GUI 应用：无 display 时按 huehub distribute.rs
+# 的做法走 QT_QPA_PLATFORM=offscreen，而不是跳过。
+KDE_OUT=$(python3 - "$DAY_BG" "$DAY_FG" "$DAY_ACCENT" "$NIGHT_BG" "$NIGHT_FG" "$NIGHT_ACCENT" <<'PYEOF' 2>&1
+import os
+import sys
+import colorsys
+
+
+def rhe(x):
+    return int(round(x))  # Python round() 即 round-half-even，与 Rust 一致
+
+
+def clamp255(v):
+    return max(0, min(255, v))
+
+
+def parse_hex(h):
+    h = h.lstrip('#')
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def to_hex(c):
+    return '#%02x%02x%02x' % c
+
+
+def to_argb(c):
+    return '#ff%02x%02x%02x' % c
+
+
+def to_csv(c):
+    return '%d,%d,%d' % c
+
+
+def mix(c1, c2, t):
+    return tuple(clamp255(rhe(a * (1 - t) + b * t)) for a, b in zip(c1, c2))
+
+
+def to_hls(c):
+    r, g, b = (v / 255 for v in c)
+    return colorsys.rgb_to_hls(r, g, b)
+
+
+def from_hls(h, l, s):
+    r, g, b = colorsys.hls_to_rgb(h, l, s)
+    return (clamp255(rhe(r * 255)), clamp255(rhe(g * 255)), clamp255(rhe(b * 255)))
+
+
+WHITE = (255, 255, 255)
+BLACK = (0, 0, 0)
+
+
+def roles_for(bg, fg, accent, light):
+    primary = accent
+    if light:
+        view_bg = mix(bg, WHITE, 0.35)
+        window_bg = mix(bg, fg, 0.04)
+        button_bg = mix(bg, fg, 0.09)
+        button_alt_bg = mix(bg, fg, 0.16)
+    else:
+        view_bg = mix(bg, BLACK, 0.25)
+        window_bg = mix(bg, fg, 0.04)
+        button_bg = mix(bg, fg, 0.10)
+        button_alt_bg = mix(bg, fg, 0.18)
+    on_primary = mix(primary, WHITE, 0.85) if light else mix(primary, BLACK, 0.80)
+    primary_hover = mix(primary, window_bg, 0.85) if light else mix(primary, window_bg, 0.60)
+    on_surface = mix(fg, bg, 0.08)
+    on_surface_variant = mix(fg, bg, 0.25)
+    inactive_fg = mix(fg, bg, 0.40)
+    active_fg = mix(fg, BLACK, 0.75) if light else mix(fg, WHITE, 0.85)
+    if light:
+        link = parse_hex('#006787')
+        neg, pos, vis = parse_hex('#B12F0F'), parse_hex('#006F1E'), parse_hex('#913E8B')
+        sel_link, sel_neg, sel_pos, sel_vis = (parse_hex('#62C1EC'), parse_hex('#FD6441'),
+                                                parse_hex('#94F992'), parse_hex('#FE9DF1'))
+    else:
+        link = parse_hex('#45A8D2')
+        neg, pos, vis = parse_hex('#FF7352'), parse_hex('#50B254'), parse_hex('#D97DCF')
+        sel_link, sel_neg, sel_pos, sel_vis = (parse_hex('#1189B1'), parse_hex('#9C1F00'),
+                                                parse_hex('#0E7C25'), parse_hex('#752471'))
+    # Neutral 跟 accent 走（同色相/饱和度，明度按角色定），不再是固定橙色
+    h, _l, s = to_hls(primary)
+    if light:
+        neu = from_hls(h, 0.25, s)
+        sel_neu = from_hls(h, 0.85, s)
+    else:
+        neu = from_hls(h, 0.75, s)
+        sel_neu = from_hls(h, 0.80, s)
+    return dict(primary=primary, on_primary=on_primary, primary_hover=primary_hover,
+                view_bg=view_bg, window_bg=window_bg, button_bg=button_bg,
+                button_alt_bg=button_alt_bg, on_surface=on_surface,
+                on_surface_variant=on_surface_variant, inactive_fg=inactive_fg,
+                active_fg=active_fg, link=link, neg=neg, neu=neu, pos=pos, vis=vis,
+                sel_link=sel_link, sel_neg=sel_neg, sel_neu=sel_neu, sel_pos=sel_pos,
+                sel_vis=sel_vis)
+
+
+def write_section(out, header, bg_alt, bg, focus, hover, fg_active, fg_inactive,
+                  link, neg, neu, fg_normal, pos, vis, hover_comment, normal_comment):
+    out.append(header)
+    out.append('BackgroundAlternate=%s' % to_hex(bg_alt))
+    out.append('BackgroundNormal=%s' % to_hex(bg))
+    out.append('DecorationFocus=%s' % to_hex(focus))
+    if hover_comment:
+        out.append('#-----------------------------------------------')
+    out.append('DecorationHover=%s' % to_hex(hover))
+    out.append('ForegroundActive=%s' % to_hex(fg_active))
+    out.append('ForegroundInactive=%s' % to_hex(fg_inactive))
+    out.append('ForegroundLink=%s' % to_hex(link))
+    out.append('ForegroundNegative=%s' % to_hex(neg))
+    out.append('ForegroundNeutral=%s' % to_hex(neu))
+    if normal_comment:
+        out.append('#--- Window titles, context icons')
+    out.append('ForegroundNormal=%s' % to_hex(fg_normal))
+    out.append('ForegroundPositive=%s' % to_hex(pos))
+    out.append('ForegroundVisited=%s' % to_hex(vis))
+    out.append('')
+
+
+def render_scheme(scheme_id, name, r, light, darker_titlebar):
+    header_bg = r['view_bg'] if darker_titlebar else r['window_bg']
+    out = []
+    out.append('[ColorEffects:Disabled]')
+    out.append('Color=%s' % to_hex(r['window_bg']))
+    out.append('ColorAmount=0.5\nColorEffect=3\nContrastAmount=0\nContrastEffect=0\nIntensityAmount=0\nIntensityEffect=0\n')
+    out.append('[ColorEffects:Inactive]')
+    out.append('ChangeSelectionColor=true')
+    out.append('Color=%s' % ('#ffffff' if light else '#000000'))
+    out.append('ColorAmount=0.025\nColorEffect=0\nContrastAmount=0.1\nContrastEffect=0')
+    out.append('Enable=%s' % ('false' if light else 'true'))
+    out.append('IntensityAmount=0\nIntensityEffect=0\n')
+
+    def sec(header, bg_alt, bg, focus, hover, fg_active, fg_inactive, link, fg_normal,
+            hover_comment=False, normal_comment=False):
+        write_section(out, header, bg_alt, bg, focus, hover, fg_active, fg_inactive,
+                      link, r['neg'], r['neu'], fg_normal, r['pos'], r['vis'],
+                      hover_comment, normal_comment)
+
+    sec('[Colors:Button]', r['button_alt_bg'], r['button_bg'], r['primary'], r['primary'],
+        r['on_surface'], r['inactive_fg'], r['link'], r['on_surface'])
+    sec('[Colors:Complementary]', r['view_bg'], r['window_bg'], r['primary'], r['primary'],
+        r['active_fg'], r['inactive_fg'], r['link'], r['on_surface_variant'])
+    sec('[Colors:Header]', r['window_bg'], header_bg, r['primary'], r['primary'],
+        r['active_fg'], r['inactive_fg'], r['link'], r['on_surface_variant'])
+    sec('[Colors:Header][Inactive]', r['window_bg'], header_bg, r['primary'], r['primary'],
+        r['active_fg'], r['inactive_fg'], r['link'], r['on_surface_variant'])
+    write_section(out, '[Colors:Selection]', r['primary'], r['primary'], r['primary'],
+                  r['primary_hover'], r['on_primary'], r['on_primary'], r['sel_link'],
+                  r['sel_neg'], r['sel_neu'], r['on_primary'], r['sel_pos'], r['sel_vis'],
+                  False, False)
+    sec('[Colors:Tooltip]', r['button_alt_bg'], r['window_bg'], r['primary'], r['primary'],
+        r['on_surface'], r['inactive_fg'], r['link'], r['on_surface'])
+    sec('[Colors:View]', r['window_bg'], r['view_bg'], r['primary'], r['primary_hover'],
+        r['active_fg'], r['inactive_fg'], r['link'], r['on_surface'], hover_comment=True)
+    sec('[Colors:Window]', r['button_alt_bg'], r['window_bg'], r['primary'], r['primary'],
+        r['link'], r['inactive_fg'], r['link'], r['on_surface_variant'], normal_comment=True)
+    out.append('[General]')
+    out.append('ColorScheme=%s' % scheme_id)
+    out.append('Name=%s' % name)
+    out.append('shadeSortColumn=true\n')
+    out.append('[KDE]')
+    out.append('contrast=4')
+    out.append('frameContrast=0.2\n')
+    out.append('[WM]')
+    out.append('activeBackground=%s' % to_argb(r['button_alt_bg']))
+    out.append('activeBlend=%s' % to_csv(r['button_alt_bg']))
+    out.append('activeForeground=%s' % to_hex(r['on_surface']))
+    out.append('inactiveBackground=%s' % to_argb(r['primary_hover']))
+    out.append('inactiveBlend=%s' % to_csv(r['primary_hover']))
+    out.append('inactiveForeground=%s' % to_hex(r['on_surface_variant']))
+    out.append('')
+    return '\n'.join(out) + '\n'
+
+
+schemes_dir = os.path.join(os.environ['HOME'], '.local/share/color-schemes')
+os.makedirs(schemes_dir, exist_ok=True)
+written = []
+# $1-3: 浅色四色里的 bg/fg/accent；$4-6: 深色。某昼夜为空时跳过那套。
+for (bg_s, fg_s, acc_s, light, base_id, base_name) in (
+        (sys.argv[1], sys.argv[2], sys.argv[3], True,
+         'MaterialYouLight', 'Material You Light'),
+        (sys.argv[4], sys.argv[5], sys.argv[6], False,
+         'MaterialYouDark', 'Material You dark')):
+    if not bg_s:
+        continue
+    r = roles_for(parse_hex(bg_s), parse_hex(fg_s), parse_hex(acc_s), light)
+    main = render_scheme(base_id, base_name, r, light, False)
+    dt = render_scheme(base_id + '_darker_titlebar', base_name + ' (darker titlebar)',
+                       r, light, True)
+    for fname, text in ((base_id + '.colors', main), (base_id + '2.colors', main),
+                        (base_id + '_darker_titlebar.colors', dt),
+                        (base_id + '_darker_titlebar2.colors', dt)):
+        with open(os.path.join(schemes_dir, fname), 'w') as f:
+            f.write(text)
+        written.append(fname)
+print('wrote ' + ' '.join(written))
+PYEOF
+)
+if [ $? -ne 0 ]; then
+    echo "   ( KDE .colors 生成失败：$KDE_OUT )"
+    _debug "kde generate failed: $KDE_OUT"
+else
+    echo "   KDE 配色 -> ~/.local/share/color-schemes/MaterialYou{Light,Dark}.colors（+ 2.colors 与 darker-titlebar 变体）"
+fi
+if $THEME_NIGHT; then KDE_APPLY_BASE="MaterialYouDark"; else KDE_APPLY_BASE="MaterialYouLight"; fi
+if [ -f "$HOME/.local/share/color-schemes/$KDE_APPLY_BASE.colors" ] && command -v plasma-apply-colorscheme &>/dev/null; then
+    _kde_apply() {  # $1: 文件；无 display 时走 offscreen（huehub distribute.rs 同款判断）
+        if [ -z "${QT_QPA_PLATFORM:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+            QT_QPA_PLATFORM=offscreen plasma-apply-colorscheme "$1" >/dev/null 2>&1
+        else
+            plasma-apply-colorscheme "$1" >/dev/null 2>&1
+        fi
+    }
+    KDE_APPLY_OK=true
+    _kde_apply "$HOME/.local/share/color-schemes/${KDE_APPLY_BASE}2.colors" || KDE_APPLY_OK=false
+    if $KDE_APPLY_OK; then
+        _kde_apply "$HOME/.local/share/color-schemes/$KDE_APPLY_BASE.colors" || KDE_APPLY_OK=false
     fi
+    if $KDE_APPLY_OK; then
+        KDE_HASH=$(sha1sum "$HOME/.local/share/color-schemes/$KDE_APPLY_BASE.colors" | cut -d' ' -f1)
+        if kwriteconfig6 --group General --key ColorSchemeHash "$KDE_HASH" >/dev/null 2>&1; then
+            echo "   KDE 配色已应用 ($KDE_APPLY_BASE, hash $KDE_HASH)"
+        else
+            echo "   ( KDE ColorSchemeHash 写入失败，配色已应用 )"
+        fi
+    else
+        echo "   ( KDE 配色应用失败，.colors 文件已生成，可手动应用 )"
+    fi
+elif ! command -v plasma-apply-colorscheme &>/dev/null; then
+    echo "   ( 未找到 plasma-apply-colorscheme，跳过 KDE 应用 )"
 fi
 
 # --- A. Niri (color-niri.kdl) ---
@@ -760,9 +1232,9 @@ echo "   Hyprlock 配色 -> ~/.config/hypr/hyprlock.conf"
 # --- I. Kitty (color-kitty.conf) ---
 # 日间底用 KITTY_BG（留 45% 壁纸主色），夜间回落 $BG；
 # 对比度兜底见下方 kitty-guard：浅色底永远保留、不回退黑底；只调看不清的色。
-# 前景按 WCAG AA 4.5:1（人眼舒适区约 5:1，纯黑纯白 21:1 太刺眼）；色号按图形/
-# 大字 3:1。低于下限才加深，高于下限的一律不动、绝不往回减淡；加深只等比压暗
-# （RGB 同比例缩小，色相不变），调到刚好进下限就停，用最小加深量。
+# 前景按 WCAG AA 4.5:1；色号按图形/大字 3:1。低于下限才调，高于下限的一律不动、
+# 绝不往回减淡；先等比压暗、压暗够不到再等比提亮（色相不变，只动明度），
+# 调到刚好进下限就停，用最小改动量。
 STAGE_LIST+=("$TARGET_DIR/color-kitty.conf")
 cat <<EOF > "$(stage_of "$TARGET_DIR/color-kitty.conf")"
 # Kitty color scheme - generated by theme-sync.sh
@@ -774,9 +1246,9 @@ selection_background $ACCENT
 EOF
 
 echo "$JSON_DATA" | jq -r '.colors | to_entries[] | "\(.key) \(.value)"' >> "$(stage_of "$TARGET_DIR/color-kitty.conf")"
-# 对比度兜底（kitty-guard，昼夜都跑）：只调看不清的色，保色相加深。
-# 前景下限 4.5:1；色号下限 3:1；光标按前景下限。低于下限的等比压暗到刚好达标，
-# 达标的原样不动（包括 color0 这种偏高的），绝不往回减淡、绝不回退黑底。
+# 对比度兜底（kitty-guard，昼夜都跑）：只调看不清的色，保色相。
+# 前景下限 4.5:1；色号下限 3:1；光标按前景下限。先试压暗、再试提亮，
+# 两边都够不到取对比度高的那端；达标的原样不动，绝不回退黑底。
 GUARD_SUM=$(python3 - "$(stage_of "$TARGET_DIR/color-kitty.conf")" <<'PYEOF' 2>/dev/null
 import sys
 
@@ -800,8 +1272,14 @@ def darken(c, t):
     h = c.lstrip('#')
     return '#' + ''.join(f'{round(int(h[i:i + 2], 16) * (1 - t)):02x}' for i in (0, 2, 4))
 
+def lighten(c, t):
+    # 等比提亮：往白里混，色相不变，只升明度（深底用）。
+    h = c.lstrip('#')
+    return '#' + ''.join(f'{round(int(h[i:i + 2], 16) * (1 - t) + 255 * t):02x}' for i in (0, 2, 4))
+
 def guard(c, bg, floor):
-    """低于 floor 才调：等比压暗，调到刚好 >= floor 就停（步进 0.005，最小加深量）；
+    """低于 floor 才调：先试压暗（浅底，旧行为不变），再试提亮（深底）；
+    两边都够不到取对比度高的那端，绝不回退近黑。步进 0.005。
     已达标的原样返回。返回 (颜色, 对比度, 是否改动)。"""
     r0 = ratio(c, bg)
     if r0 >= floor:
@@ -812,8 +1290,17 @@ def guard(c, bg, floor):
         r = ratio(cand, bg)
         if r >= floor:
             return cand, r, True
-    cand = darken(c, 0.995)
-    return cand, ratio(cand, bg), True
+    for i in range(1, 200):
+        t = i * 0.005
+        cand = lighten(c, t)
+        r = ratio(cand, bg)
+        if r >= floor:
+            return cand, r, True
+    dark, light = darken(c, 0.995), lighten(c, 0.995)
+    rd, rl = ratio(dark, bg), ratio(light, bg)
+    if rl > rd:
+        return light, rl, True
+    return dark, rd, True
 
 p = sys.argv[1]
 lines = open(p).read().splitlines()
@@ -848,7 +1335,7 @@ for ln in lines:
         out.append(f'{parts[0]} {fixed[parts[0]]}')
     else:
         out.append(ln)
-out.append(f'# 对比度兜底：前景 {fg_r:.1f}:1、调色板 {min(pal_rs.values()):.1f}~{max(pal_rs.values()):.1f}:1（只调看不清的色，保色相加深；浅底保留）')
+out.append(f'# 对比度兜底：前景 {fg_r:.1f}:1、调色板 {min(pal_rs.values()):.1f}~{max(pal_rs.values()):.1f}:1（只调看不清的色，保色相；深底提亮、浅底压暗）')
 open(p, 'w').write('\n'.join(out) + '\n')
 detail = ' '.join(f'{k}:{pal_before[k][0]}{pal_before[k][1]:.2f}->{fixed[k]}{pal_rs[k]:.2f}' for k in changed)
 print(f'fg={fg} {fg0_r:.2f}->{new_fg} {fg_r:.2f} ch={int(fg_ch)} cursor={acc} {acc0_r:.2f}->{new_acc} {acc_r:.2f} ch={int(acc_ch)} pal_min={min(pal_rs.values()):.2f} pal_max={max(pal_rs.values()):.2f} changed={len(changed)} {detail}')
@@ -876,13 +1363,18 @@ if [ -n "$WAYLAND_DISPLAY" ]; then
     # 边框晚两秒跟上没人盯着看
     (timeout 10 niri msg action load-config-file >/dev/null 2>&1 &) || true
     
-    # 2. 重载 Kitty（如果正在运行）
+    # 2. 重载 Kitty（如果正在运行）：逐个 socket 显式指定。plain `kitty @ load-config`
+    #    在无 TTY 的脚本里打不开 /dev/tty，会静默失败；socket 在 /tmp 下叫 kitty 或 kitty-<pid>。
     if command -v kitty &> /dev/null && pgrep -x kitty > /dev/null; then
-        kitty @ load-config 2>/dev/null && echo "   Kitty 配置已重载"
+        KITTY_RELOADED=false
+        for _sock in /tmp/kitty /tmp/kitty-*; do
+            [ -S "$_sock" ] || continue
+            if kitty @ --to "unix:$_sock" load-config 2>/dev/null; then KITTY_RELOADED=true; fi
+        done
+        $KITTY_RELOADED && echo "   Kitty 配置已重载"
     fi
 
     # 3. 信号弹方式重载 Waybar 和其他组件
-    kill -USR1 $(pidof kitty) 2>/dev/null
     _debug "waybar pid: $(pgrep -x waybar 2>/dev/null || echo none)"
     # 3.5 重载通知配色：只找 NOTIF_MGR 正主（quickshell 系绑定 theme.* 实时跟，无需重载）
     case "$NOTIF_MGR" in
