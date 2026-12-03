@@ -239,8 +239,8 @@ fi
 # ==========================================
 # huehub 是颜色中转站：本脚本调 `huehub palette --json` 拿调色板 JSON
 #（16 色 + special.background/foreground/cursor，wallust/hellwal 引擎
-# 回落由 huehub 内部处理）；昼夜推导按 huehub src/theme.rs 的公式在
-# 下面用 python 复算（derive_day/derive_night：对比度守卫 + 饱和度提升），
+# 回落由 huehub 内部处理）；昼夜推导直接调 `huehub palette --theme-json`
+# 拿结果（推导只在 huehub src/theme.rs 里一份，不再用 python 复算），
 # 分发仍由本脚本做，不再调 `huehub apply`。
 # 选色契约（与 huehub apply 的 resolve_selection 一致）：
 #   palette-mode=default 且 default-palette.json 存在 → 两昼夜都用该静态调色板；
@@ -336,123 +336,48 @@ PY
 )
 fi
 
-# 昼夜推导（huehub src/theme.rs derive_day/derive_night + 对比度守卫 +
-# src/color.rs 饱和度提升，逐行移植）：一行输出 DAY_* 与 NIGHT_* 各四色。
-# $1: 当前昼夜调色板 JSON；$2: 另一昼夜调色板 JSON（可空）；$3: 均值 hex（无 #）；
-# $4: 当前是否夜间（true/false）。另一昼夜为空时对应四色输出空串。
-read DAY_BG DAY_FG DAY_ACCENT DAY_MUTED NIGHT_BG NIGHT_FG NIGHT_ACCENT NIGHT_MUTED < <(python3 - "$JSON_DATA" "$OTHER_JSON_DATA" "$AVGHEX" "$THEME_NIGHT" <<'PYEOF'
-import sys, json, colorsys
-
-
-def rhe(x):
-    return int(round(x))  # Python round() 即 round-half-even，与 Rust 一致
-
-
-def clamp255(v):
-    return max(0, min(255, v))
-
-
-def parse_hex(h):
-    h = h.lstrip('#')
-    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
-
-
-def to_hex(c):
-    return '#%02x%02x%02x' % c
-
-
-def mix(c1, c2, t):
-    return tuple(clamp255(rhe(a * (1 - t) + b * t)) for a, b in zip(c1, c2))
-
-
-def lum(c):
-    def lin(v):
-        v = v / 255
-        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
-    r, g, b = (lin(v) for v in c)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def ratio(a, b):
-    la, lb = sorted((lum(a), lum(b)), reverse=True)
-    return (la + 0.05) / (lb + 0.05)
-
-
-def to_hls(c):
-    r, g, b = (v / 255 for v in c)
-    return colorsys.rgb_to_hls(r, g, b)
-
-
-def from_hls(h, l, s):
-    r, g, b = colorsys.hls_to_rgb(h, l, s)
-    return (clamp255(rhe(r * 255)), clamp255(rhe(g * 255)), clamp255(rhe(b * 255)))
-
-
-def boost(c):
-    # 低饱和向 35% 靠拢（拉 70%，真灰 <5% 不动），只动饱和度
-    h, l, s = to_hls(c)
-    if s < 0.05 or s >= 0.35:
-        return c
-    ns = s + (0.35 - s) * 0.7
-    return from_hls(h, l, min(ns, 1.0))
-
-
-def contrast_guard(bg, fg, acc, mut, night):
-    for _ in range(6):
-        if ratio(bg, acc) < 1.8:
-            acc = mix(acc, fg, 0.3)
-        if ratio(bg, mut) < 1.5:
-            mut = mix(mut, fg, 0.3)
-        if not night:
-            if ratio(fg, acc) < 1.8:
-                acc = mix(acc, bg, 0.3)
-            if ratio(fg, mut) < 1.8:
-                mut = mix(mut, bg, 0.3)
-    return acc, mut
-
-
-def derive_day(pal, avg):
-    bg = tuple(clamp255(rhe(v * 0.15 + 255 * 0.85)) for v in avg)
-    h, _l, s = to_hls(avg)
-    fg = from_hls(h, 0.15, min(s, 0.5))
-    accent = pal['colors'][5]
-    muted = mix(accent, bg, 0.5)
-    accent, muted = contrast_guard(bg, fg, accent, muted, False)
-    return bg, fg, boost(accent), boost(muted)
-
-
-def derive_night(pal):
-    bg = pal['background']
-    fg = pal['foreground']
-    if lum(bg) > 0.22:
-        bg = mix(bg, (0x10, 0x12, 0x16), 0.78)
-    if ratio(fg, bg) < 4.5:
-        fg = (0xf5, 0xf5, 0xf5) if lum(bg) < 0.4 else (0x1a, 0x1a, 0x1a)
-    accent = pal['colors'][4]
-    muted = pal['colors'][8]
-    accent, muted = contrast_guard(bg, fg, accent, muted, True)
-    return bg, fg, boost(accent), boost(muted)
-
-
-def load(d):
-    return {'background': parse_hex(d['special']['background']),
-            'foreground': parse_hex(d['special']['foreground']),
-            'colors': [parse_hex(d['colors']['color%d' % i]) for i in range(16)]}
-
-
-req = load(json.loads(sys.argv[1]))
-avg = parse_hex(sys.argv[3])
-night = sys.argv[4] == 'true'
-if night:
-    night_tc = derive_night(req)
-    day_tc = derive_day(load(json.loads(sys.argv[2])), avg) if sys.argv[2] else ('', '', '', '')
-else:
-    day_tc = derive_day(req, avg)
-    night_tc = derive_night(load(json.loads(sys.argv[2]))) if sys.argv[2] else ('', '', '', '')
-fmt = lambda tc: ' '.join(to_hex(c) if c != '' else '' for c in tc)
-print(fmt(day_tc) + ' ' + fmt(night_tc))
-PYEOF
-)
+# 昼夜推导：直接调 huehub palette --theme-json 拿推导结果（推导只在
+# huehub 里一份，见 src/theme.rs derive_day/derive_night）。与
+# huehub_palette_json 同源，但额外传 --wallpaper 让 huehub 用壁纸均值
+# 做昼夜推导（default 时不传，沿用调色板 background）。
+# 另一昼夜失败只告警、不致命（KDE 另一套沿用旧文件）；--preview 只取当前昼夜。
+huehub_theme_json() {
+    local flag="$1"
+    if [ "$PALETTE_SRC" = "default" ]; then
+        huehub palette --theme-json "$flag" --palette "$DEFAULT_PALETTE" 2>"$HUEHUB_ERR"
+    elif [ "$PALETTE_SRC" = "selected" ] && [ "$flag" = "$MODE_FLAG" ]; then
+        huehub palette --theme-json "$flag" --palette "$SELECTED_PALETTE" --wallpaper "$WORK_SMALL" 2>"$HUEHUB_ERR"
+    else
+        huehub palette --theme-json "$flag" --wallpaper "$WORK_SMALL" 2>"$HUEHUB_ERR"
+    fi
+}
+parse_theme_json() {  # $1: theme-json 输出；$2: 前缀 DAY|NIGHT
+    local j="$1" p="$2"
+    printf -v "${p}_BG" '%s' "$(echo "$j" | jq -r '.bg // empty')"
+    printf -v "${p}_FG" '%s' "$(echo "$j" | jq -r '.fg // empty')"
+    printf -v "${p}_ACCENT" '%s' "$(echo "$j" | jq -r '.accent // empty')"
+    printf -v "${p}_MUTED" '%s' "$(echo "$j" | jq -r '.muted // empty')"
+}
+DAY_BG=""; DAY_FG=""; DAY_ACCENT=""; DAY_MUTED=""
+NIGHT_BG=""; NIGHT_FG=""; NIGHT_ACCENT=""; NIGHT_MUTED=""
+CUR_TJ=$(huehub_theme_json "$MODE_FLAG")
+if [ $? -ne 0 ] || [ -z "$CUR_TJ" ]; then huehub_fail "theme-json($MODE_FLAG)"; fi
+OTHER_TJ=""
+if ! $PREVIEW; then
+    OTHER_TJ=$(huehub_theme_json "$OTHER_MODE_FLAG")
+    if [ $? -ne 0 ] || [ -z "$OTHER_TJ" ]; then
+        echo -e "\033[0;33m另一昼夜推导失败，仅生成当前昼夜的 .colors（KDE 另一套沿用旧文件）\033[0m"
+        _debug "other mode theme-json failed, KDE other file skipped"
+        OTHER_TJ=""
+    fi
+fi
+if [ "$MODE_FLAG" = "--light" ]; then
+    parse_theme_json "$CUR_TJ" DAY
+    [ -n "$OTHER_TJ" ] && parse_theme_json "$OTHER_TJ" NIGHT
+else
+    parse_theme_json "$CUR_TJ" NIGHT
+    [ -n "$OTHER_TJ" ] && parse_theme_json "$OTHER_TJ" DAY
+fi
 if $THEME_NIGHT; then
     BG=$NIGHT_BG; FG=$NIGHT_FG; ACCENT=$NIGHT_ACCENT; MUTED=$NIGHT_MUTED
 else
