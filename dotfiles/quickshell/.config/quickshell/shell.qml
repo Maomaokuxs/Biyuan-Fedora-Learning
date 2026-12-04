@@ -663,10 +663,10 @@ ShellRoot {
         }
     }
 
-    // 控制中心 overlay（Reddit 风格，notch 式顶栏悬挂）：点时钟打开。
+    // 控制中心 overlay（Reddit 风格，notch 式悬挂）：点时钟打开。
     // 仿 diegomalagrida TopShell：窗口常驻（内容自己淡入淡出，退出也有动画），
-    // 面板贴顶栏下方、水平居中（时钟在正中，面板从正中长出），不再居中浮在屏幕中央。
-    // 880×620，顶边离栏 48px。
+    // 面板贴栏边、沿栏长轴居中（横向水平居中、竖栏垂直居中），不再居中浮在屏幕中央。
+    // 880×606，贴栏边离栏 46px（横向）/ 62px（竖栏，栏宽 56 + 缝 6）。
     Variants {
         model: Quickshell.screens
         PanelWindow {
@@ -676,10 +676,13 @@ ShellRoot {
 
             Theme { id: ccTheme }
 
+            // 方向：top/bottom 贴上下边、水平居中；left/right 贴左右边、垂直居中。
+            // 锚点写法照抄栏窗口（barDir !== "…" 条件式）。
+            property string barDir: Comp.UiState.barDirection
+            property bool barVertical: barDir === "left" || barDir === "right"
             property real winW: Math.min(880, (modelData.width || 880) * 0.92)
-            property real winH: Math.min(930, (modelData.height || 930) * 0.9)
-            anchors { top: true; left: true }
-            margins { top: 46; left: ((modelData.width || 880) - winW) / 2 }
+            anchors { top: barDir !== "bottom"; bottom: barDir === "bottom"; left: barDir !== "right"; right: barDir === "right" }
+            margins { top: barVertical ? ((modelData.height || 606) - 606) / 2 : (barDir === "bottom" ? 0 : 46); bottom: barDir === "bottom" ? 46 : 0; left: barVertical ? (barDir === "left" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0) : ((modelData.width || 880) - winW) / 2; right: barDir === "right" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0 }
             implicitWidth: winW
             implicitHeight: 606
             color: "transparent"
@@ -692,6 +695,7 @@ ShellRoot {
                 anchors.fill: parent
                 theme: ccTheme
                 screenName: modelData.name
+                barDir: Comp.UiState.barDirection
                 active: Comp.UiState.ccOpen && modelData.name === Comp.UiState.ccScreen
                 onRequestClose: Comp.UiState.ccOpen = false
             }
