@@ -1,5 +1,6 @@
 //@ pragma UseQApplication
 import QtQuick
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -112,10 +113,10 @@ ShellRoot {
             property string barDir: Comp.UiState.barDirection
             property bool barBottom: barDir === "bottom"
             // 竖条：left/right 贴左右边、栏宽 56×uiScale、抽屉条宽同、缝 6×uiScale；
-            // 窗宽开 118×uiScale、关 56×uiScale（与横向 winH 94/46 对偶）
+            // 窗宽开 118×uiScale、关 56×uiScale（与横向 winH 88/46 对偶）
             property bool barVertical: barDir === "left" || barDir === "right"
             property bool barLeft: barDir === "left"
-            // 栏带在窗内的 y：top 为 0；bottom 为 winH-46（开 94 时 48、关 46 时 0，
+            // 栏带在窗内的 y：top 为 0；bottom 为 winH-46（开 88 时 42、关 46 时 0，
             // 关着时窗高即栏高、栏带仍在窗内底部，几何自洽）
             property int barBandY: barBottom ? winH - 46 : 0
             property int barBandX: barLeft ? 0 : winW - Comp.UiState.barBgW
@@ -123,10 +124,10 @@ ShellRoot {
             margins { top: 0; left: 0; right: 0; bottom: 0 }
             exclusionMode: ExclusionMode.Auto
             exclusiveZone: barVertical ? Comp.UiState.barBgW : 46
-            // 窗高固定 46+6+42：下方 42 是收纳抽屉的预留条带，中间 6 是
-            // 抽屉与顶栏之间的缝。堆叠式：抽屉平时整条藏在栏底色背后
+            // 窗高固定 46+42：下方 42 是收纳抽屉的预留条带，贴住顶栏（无缝）。
+            // 堆叠式：抽屉平时整条藏在栏底色背后
             // （y=4 时全部落在栏区内、被上层栏底色盖住）；打开时从顶栏
-            // 背后向下滑动到 y=52（46 栏 + 6 缝），关闭时原路滑回栏后，
+            // 背后向下滑动到 y=46（46 栏，顶边贴住栏底），关闭时原路滑回栏后，
             // 280ms 后窗口缩回 46（下方条带随即消失、点击穿透恢复——
             // 无 mask，靠窗口本身尺寸限定输入区；本构建 Region 的
             // Rect 子类型不可用，故不用 mask 方案。）
@@ -143,7 +144,7 @@ ShellRoot {
             onStowOpenHereChanged: {
                 if (stowOpenHere) {
                     drawerVisible = true;
-                    winH = 94;
+                    winH = 88;
                     winW = Comp.UiState.barWinWOpen;
                 } else {
                     shrinkTimer.restart();
@@ -152,7 +153,7 @@ ShellRoot {
             Component.onCompleted: {
                 if (stowOpenHere) {
                     drawerVisible = true;
-                    winH = 94;
+                    winH = 88;
                     winW = Comp.UiState.barWinWOpen;
                 }
             }
@@ -191,7 +192,7 @@ ShellRoot {
             // 关上）；松手停靠最近边（同边不换方向）。向屏外拉过 24px →
             // 关闭（一次按压只触发一次开关）。搬家模式：栏浮起 + 目标边停靠
             // 预览，指针最近边实时更新。注意：拉过 110px 时指针已出栏窗
-            // （开抽屉时窗高仅 94/窗宽仅 118），靠 MouseArea 的按压抓取
+            // （开抽屉时窗高仅 88/窗宽仅 118），靠 MouseArea 的按压抓取
             // 继续收事件，松手才放。
             MouseArea {
                 id: bgMouse
@@ -340,20 +341,21 @@ ShellRoot {
                 color: ((Comp.UiState.moveActive && Comp.UiState.moveScreen === modelData.name) || bgMouse.grabbed) ? Qt.lighter(barTheme.bg, 1.08) : barTheme.bg
             }
 
-            // 顶栏投在抽屉上的阴影：固定在栏带朝抽屉的那边、高 12，黑色由 0.28
-            // 向抽屉方向淡到全透明；只在抽屉可见期间显示，关闭后窗口缩回 46、
+            // 顶栏投在抽屉上的阴影：固定在栏带朝抽屉的那边、高 20，黑色三档
+            // 0.28→0.08→0 向抽屉方向淡到全透明；只在抽屉可见期间显示，关闭后窗口缩回 46、
             // 它自然在窗外。z=2 在抽屉之上、栏底色之下，阴影落在抽屉顶部。
-            // bottom 时阴影在栏带上方（y=barBandY-12）、渐变方向上下颠倒。
+            // bottom 时阴影在栏带上方（y=barBandY-20）、渐变方向上下颠倒。
             Rectangle {
                 x: barWin.barVertical ? (barWin.barLeft ? Comp.UiState.barBgW : barWin.winW - Comp.UiState.barBgW - 12 * Comp.UiState.uiScale) : 0
-                y: barWin.barVertical ? 0 : (barWin.barBottom ? barWin.barBandY - 12 : 46)
+                y: barWin.barVertical ? 0 : (barWin.barBottom ? barWin.barBandY - 20 : 46)
                 width: barWin.barVertical ? 12 * Comp.UiState.uiScale : parent.width
-                height: barWin.barVertical ? parent.height : 12
+                height: barWin.barVertical ? parent.height : 20
                 z: 2
                 visible: barWin.drawerVisible
                 gradient: Gradient {
                     orientation: barWin.barVertical ? Gradient.Horizontal : Gradient.Vertical
                     GradientStop { position: 0.0; color: barWin.barVertical ? (barWin.barLeft ? Qt.rgba(0, 0, 0, 0.28) : Qt.rgba(0, 0, 0, 0)) : (barWin.barBottom ? Qt.rgba(0, 0, 0, 0) : Qt.rgba(0, 0, 0, 0.28)) }
+                    GradientStop { position: 0.5; color: Qt.rgba(0, 0, 0, 0.08) }
                     GradientStop { position: 1.0; color: barWin.barVertical ? (barWin.barLeft ? Qt.rgba(0, 0, 0, 0) : Qt.rgba(0, 0, 0, 0.28)) : (barWin.barBottom ? Qt.rgba(0, 0, 0, 0.28) : Qt.rgba(0, 0, 0, 0)) }
                 }
             }
@@ -375,10 +377,10 @@ ShellRoot {
 
             // 收纳抽屉（堆叠式）：由「高度生长」改为「位置滑动」。top 时平时整条
             // 藏在栏底色背后（y=4 时 4-46 全部落在栏区内、被 z=3 的栏底色
-            // 盖住、视觉上完全不可见）；打开时从顶栏背后向下滑动到 y=52
-            // （46 栏 + 6 缝后的打开位），关闭时原路滑回。bottom 时镜像：
-            // 平时藏在栏带背后（y=52 时 52-94 落在栏带 48-94 内），打开时
-            // 从栏背后向上滑动到 y=0（42 抽屉 + 6 缝在栏带上方），关闭原路
+            // 盖住、视觉上完全不可见）；打开时从顶栏背后向下滑动到 y=46
+            // （46 栏、顶边贴住栏底的打开位），关闭时原路滑回。bottom 时镜像：
+            // 平时藏在栏带背后（y=52 时 52-88 落在栏带 42-88 内），打开时
+            // 从栏背后向上滑动到 y=0（42 抽屉贴住栏带上方），关闭原路
             // 滑回。y 动画在动画启动时按 stowOpenHere 取时长与曲线（打开
             // 250ms OutCubic、关闭 180ms InCubic，退出更快原路收回）。开关只认背景纵拖
             // 手势（见上方手势层），点背景不再关闭。左收纳槽（ToolsGroup
@@ -388,7 +390,7 @@ ShellRoot {
             Item {
                 id: stowStrip
                 x: barWin.barVertical ? (barWin.stowOpenHere ? (barWin.barLeft ? Comp.UiState.barBgW + Comp.UiState.barGapW : barWin.winW - Comp.UiState.barWinWOpen) : (barWin.barLeft ? 0 : barWin.winW - Comp.UiState.barBgW)) : 0
-                y: barWin.barVertical ? 0 : (barWin.stowOpenHere ? (barWin.barBottom ? 0 : 52) : (barWin.barBottom ? 52 : 4))
+                y: barWin.barVertical ? 0 : (barWin.stowOpenHere ? (barWin.barBottom ? 0 : 46) : (barWin.barBottom ? 52 : 4))
                 Behavior on x {
                     NumberAnimation {
                         duration: barWin.stowOpenHere ? 250 : 180
@@ -407,9 +409,38 @@ ShellRoot {
                 visible: barWin.drawerVisible
                 z: 1
 
+                // 竖条保持原样：方形底色；横向四分之一圆角（半径 18）+ 交界处 1px 分割线
                 Rectangle {
                     anchors.fill: parent
                     color: barTheme.bg
+                    visible: barWin.barVertical
+                }
+                Shape {
+                    id: stowShape
+                    anchors.fill: parent
+                    visible: !barWin.barVertical
+                    ShapePath {
+                        strokeWidth: 0
+                        fillColor: barTheme.bg
+                        startX: 18; startY: 0
+                        PathLine { x: stowShape.width - 18; y: 0 }
+                        PathArc { x: stowShape.width; y: 18; radiusX: 18; radiusY: 18; direction: PathArc.Clockwise }
+                        PathLine { x: stowShape.width; y: stowShape.height - 18 }
+                        PathArc { x: stowShape.width - 18; y: stowShape.height; radiusX: 18; radiusY: 18; direction: PathArc.Clockwise }
+                        PathLine { x: 18; y: stowShape.height }
+                        PathArc { x: 0; y: stowShape.height - 18; radiusX: 18; radiusY: 18; direction: PathArc.Clockwise }
+                        PathLine { x: 0; y: 18 }
+                        PathArc { x: 18; y: 0; radiusX: 18; radiusY: 18; direction: PathArc.Clockwise }
+                    }
+                }
+                // bar 与抽屉之间的分割细线：只在横向显示，位于与栏交界的那边
+                Rectangle {
+                    x: 18
+                    width: parent.width - 36
+                    height: 1
+                    y: barWin.barBottom ? parent.height - 1 : 0
+                    color: Qt.alpha(barTheme.fg, 0.3)
+                    visible: !barWin.barVertical
                 }
                 Row {
                     id: stowRow
@@ -474,9 +505,9 @@ ShellRoot {
     // 幽灵画在栏窗口之上，不被栏的裁剪/布局约束。mask 空 Region = 输入全穿透，
     // 拖拽事件仍由栏内 pill 的 MouseArea 独占。坐标与栏窗口同原点
     // （同屏、同顶边、同左锚定、margins 0）；高度 160 容许指针拖出栏下沿。
-    // bottom 时窗底锚定、窗高仍 160：栏窗拖拽中恒为 94 高（三种拖拽起拖
+    // bottom 时窗底锚定、窗高仍 160：栏窗拖拽中恒为 88 高（三种拖拽起拖
     // 都开抽屉），纵坐标换算固定 +（160-winHHere），winHHere 由
-    // stowOpen/stowScreen live 判定（拖拽屏恒为 94，换算恒成立）。
+    // stowOpen/stowScreen live 判定（拖拽屏恒为 88，换算恒成立）。
     Variants {
         model: Quickshell.screens
         PanelWindow {
@@ -488,7 +519,7 @@ ShellRoot {
             property bool isBottom: Comp.UiState.barDirection === "bottom"
             property bool isVertical: Comp.UiState.barDirection === "left" || Comp.UiState.barDirection === "right"
             property bool isRight: Comp.UiState.barDirection === "right"
-            property int winHHere: (Comp.UiState.stowOpen && Comp.UiState.stowScreen === modelData.name) ? 94 : 46
+            property int winHHere: (Comp.UiState.stowOpen && Comp.UiState.stowScreen === modelData.name) ? 88 : 46
             property int winWHere: (Comp.UiState.stowOpen && Comp.UiState.stowScreen === modelData.name) ? (isVertical ? Comp.UiState.barWinWOpen : 94) : (isVertical ? Comp.UiState.barBgW : 46)
             anchors { top: Comp.UiState.barDirection !== "bottom"; bottom: Comp.UiState.barDirection !== "top"; left: Comp.UiState.barDirection !== "right"; right: Comp.UiState.barDirection !== "left" }
             margins { top: 0; left: 0; right: 0; bottom: 0 }
@@ -642,20 +673,20 @@ ShellRoot {
         PanelWindow {
             required property var modelData
             screen: modelData
-            visible: true
+            visible: ccPanel.active || ccPanel.shown
 
             Theme { id: ccTheme }
 
             property real winW: Math.min(880, (modelData.width || 880) * 0.92)
             property real winH: Math.min(930, (modelData.height || 930) * 0.9)
             anchors { top: true; left: true }
-            margins { top: 48; left: ((modelData.width || 880) - winW) / 2 }
+            margins { top: 46; left: ((modelData.width || 880) - winW) / 2 }
             implicitWidth: winW
-            implicitHeight: winH
+            implicitHeight: 606
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: ccPanel.needsKeyboard ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
             Comp.RedditControlCenter {
                 id: ccPanel
@@ -744,75 +775,6 @@ ShellRoot {
                         id: weatherPanel
                         theme: weatherTheme
                         width: panelW
-                    }
-                }
-            }
-        }
-    }
-
-    // 设置边栏 C 精修版 overlay（新增，原 6 个 overlay 全部保留）：
-    // 右侧临时滑出，窄态 460 / 壁纸态 760，宽动画 250ms。滑块 pill 左键走边栏，替换原控制中心入口。
-    // 点击空白关闭：背景与卡片同窗（背景 MouseArea 在卡片之前声明，QML 顺序保证卡片在上），
-    // 不再用独立全屏背景窗——独立背景窗在 niri 里会盖到边栏上，吃掉边栏内点击
-    // （点壁纸行反而关边栏、“壁纸窗口无法进入”的回归根因，2026-10-14 修）。
-    Variants {
-        model: Quickshell.screens
-        PanelWindow {
-            required property var modelData
-            screen: modelData
-            visible: Comp.UiState.sidebarOpen && modelData.name === Comp.UiState.sidebarScreen
-
-            Theme { id: sidebarTheme }
-
-            // 全屏（留 46 不遮栏）：top 时顶留 46、bottom 时底留 46；竖条时顶/底不留（无顶/底栏可避）
-            anchors { top: true; left: true; right: true; bottom: true }
-            margins { top: Comp.UiState.barDirection === "bottom" ? 0 : (Comp.UiState.barDirection === "left" || Comp.UiState.barDirection === "right" ? 0 : 46); left: 0; right: 0; bottom: Comp.UiState.barDirection === "bottom" ? 46 : 0 }
-            color: "transparent"
-            exclusionMode: ExclusionMode.Ignore
-            WlrLayershell.layer: WlrLayer.Overlay
-            // 独占键盘以接 Esc（壁纸卡同款）；关边栏即归还
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-
-            // 背景：点空白关闭。声明在卡片之前，卡片在上，点卡片/滑杆不会误触。
-            MouseArea {
-                anchors.fill: parent
-                onClicked: {
-                    Comp.UiState.sidebarOpen = false;
-                    Comp.UiState.sidebarWallpaper = false;
-                }
-            }
-
-            // 卡片：右侧滑出
-            Item {
-                id: sidebarWrap
-                anchors { top: parent.top; right: parent.right; bottom: parent.bottom }
-                anchors.topMargin: 6
-                anchors.rightMargin: 12
-                anchors.bottomMargin: 12
-                width: Comp.UiState.sidebarWallpaper ? 760 : 460
-                Behavior on width { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
-                focus: true
-                // 入场：从右侧滑入（Translate，不与 width 动画抢 x）
-                property real slideIn: Comp.UiState.sidebarOpen ? 0 : 1
-                Behavior on slideIn { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
-                transform: Translate { x: sidebarWrap.slideIn * (sidebarWrap.width + 12) }
-                // Esc：壁纸态先回窄态，再 Esc 关闭，与 ← 返回一致
-                Keys.onEscapePressed: {
-                    if (Comp.UiState.sidebarWallpaper)
-                        sidebarContent.exitWallpaper();
-                    else {
-                        Comp.UiState.sidebarOpen = false;
-                        Comp.UiState.sidebarWallpaper = false;
-                    }
-                }
-
-                Comp.SettingsSidebar {
-                    id: sidebarContent
-                    anchors.fill: parent
-                    theme: sidebarTheme
-                    onRequestClose: {
-                        Comp.UiState.sidebarOpen = false;
-                        Comp.UiState.sidebarWallpaper = false;
                     }
                 }
             }
