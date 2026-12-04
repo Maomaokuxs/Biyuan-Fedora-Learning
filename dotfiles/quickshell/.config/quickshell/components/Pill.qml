@@ -231,7 +231,10 @@ Rectangle {
     property real fixedWidth: 0
     // 竖条方块贴与启动器徽标块同宽（UiState.tileW，Bar 按 launcherPill.width
     // 喂值，默认 35）；原 48 与托盘块对齐，块块宽窄不一。
-    property real contentW: root.vertical ? UiState.tileW : ((fixedWidth > 0 && !root.drawerMode) ? fixedWidth : label.implicitWidth + (root.bare ? 8 : 20))
+    // verticalWidth：竖条宽度覆盖（>0 且非抽屉时生效），时钟竖栏加宽专用，
+    // 其余竖贴仍走 tileW；抽屉里恒走 tileW（抽屉标签与别的抽屉胶囊同宽）。
+    property real verticalWidth: 0
+    property real contentW: root.vertical ? ((root.verticalWidth > 0 && !root.drawerMode) ? root.verticalWidth : UiState.tileW) : ((fixedWidth > 0 && !root.drawerMode) ? fixedWidth : label.implicitWidth + (root.bare ? 8 : 20))
     property real contentH: root.vertical ? vCol.implicitHeight + (root.vCompact ? 2 : 6) * UiState.uiScale : 32
     property real animW: shown ? contentW : 0
     property real animH: shown ? contentH : 0
@@ -317,11 +320,13 @@ Rectangle {
             id: vValueText
             anchors.horizontalCenter: parent.horizontalCenter
             visible: text !== ""
-            width: UiState.tileW - 2
+            width: (root.verticalWidth > 0 && !root.drawerMode ? root.verticalWidth : UiState.tileW) - 2
             text: root.vValue
             font.family: root.fontFamily
-            // 时钟竖栏两行名义 8px：35px 胶囊里「12月4日」10px 塞不下（mock 实测），抽屉里仍 10px
-            font.pixelSize: (root.pillId === "clock" && !root.drawerMode ? 8 : 10) * UiState.uiScale
+            // 时钟竖栏只留时间两行（2026-12-04）：名义 40px——数字 JetBrains Mono 0.6em 宽，
+            // 实测「12」@34px=40.81px，51 名义宽胶囊文字区 41.35px 放得下；带日期版上限
+            // 只有名义 12.8px（「12月4日」3.8px/字号），用户嫌小故去日期；抽屉里仍 10px
+            font.pixelSize: (root.pillId === "clock" && !root.drawerMode ? 40 : 10) * UiState.uiScale
             font.bold: root.bold
             color: root.bare ? root.bareFg : (mouse.containsMouse ? root.normalBg : root.normalFg)
             horizontalAlignment: Text.AlignHCenter

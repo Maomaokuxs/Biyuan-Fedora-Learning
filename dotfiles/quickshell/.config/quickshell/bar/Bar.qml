@@ -2920,8 +2920,11 @@ Item {
             pillId: "clock"
             dragEnabled: true
             normalBg: theme.hiBg; normalFg: theme.fg; bold: true
-            // 竖栏两行（V3 mock）：上行时间、下行日期；横向仍单行「M月d日 HH:mm」
-            pillText: root.vertical ? Qt.formatDateTime(clockDate, "HH:mm\nM月d日") : Qt.formatDateTime(clockDate, "M月d日 HH:mm") // 中文习惯：月日 + 24小时制
+            // 竖栏只留时间两行（2026-12-04）：上行时、下行分，名义 40px 大字；
+            // 带日期版字号上限只有名义 12.8px（实测），用户嫌小故去日期；横向仍单行「M月d日 HH:mm」
+            // verticalWidth：竖栏时钟胶囊加宽到栏宽允许的最大值（名义 51，实 43.35px，栏 47.6px，两边各留 2.1px）
+            verticalWidth: 51 * Comp.UiState.uiScale
+            pillText: root.vertical ? Qt.formatDateTime(clockDate, "HH\nmm") : Qt.formatDateTime(clockDate, "M月d日 HH:mm") // 中文习惯：月日 + 24小时制
             property var clockDate: new Date()
             Timer { interval: 1000; running: !clockPill.frozen; repeat: true; onTriggered: clockPill.clockDate = new Date() }
             onLeftClicked: Comp.UiState.toggleCC(root.screenName) // 点时间弹出控制中心
