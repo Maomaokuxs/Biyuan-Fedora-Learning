@@ -800,16 +800,16 @@ Item {
         }
     }
 
-    // ---- 四象限均色：huehub quadrant 取当前壁纸四个区的均色
-    // （top_left/top_right/bottom_left/bottom_right），按左上/右上/
-    // 左下/右下排成 2×2 纯展示。无文字、无 hex、不可点。
+    // ---- 四象限色卡：huehub quadrant-palette 取当前壁纸四个区各 16 色
+    // （每区当一张独立图取色），按左上/右上/左下/右下排成 2×2 四张卡，
+    // 每张卡内两排色带放该象限挑出的主色。无文字、无 hex、不可点。
     Item {
         id: palList
-        property var quadColors: []
+        property var quadPalettes: []
         function refresh() {
             if (palProc.running) return;
             if (wallList.current === "") return;
-            palProc.command = ["bash", "-c", "\"$HOME\"/.local/bin/huehub quadrant --wallpaper '" + wallList.current.replace(/'/g, "'\\''") + "'"];
+            palProc.command = ["bash", "-c", "\"$HOME\"/.local/bin/huehub quadrant-palette --wallpaper '" + wallList.current.replace(/'/g, "'\\''") + "'"];
             palProc.running = true;
         }
         Process {
@@ -819,9 +819,17 @@ Item {
                 onStreamFinished: {
                     try {
                         var j = JSON.parse(String(text));
-                        var c = [j.top_left, j.top_right, j.bottom_left, j.bottom_right];
-                        if (c.every(function(x) { return typeof x === "string" && x !== ""; }))
-                            palList.quadColors = c;
+                        var order = ["top_left", "top_right", "bottom_left", "bottom_right"];
+                        var out = [];
+                        for (var qi = 0; qi < order.length; qi++) {
+                            var q = j[order[qi]];
+                            if (!q || !q.colors) return;
+                            var dots = [q.background || "#000000"];
+                            for (var ci = 0; ci <= 14; ci++)
+                                dots.push(q.colors["color" + ci] || "#888888");
+                            out.push({ dots: dots });
+                        }
+                        if (out.length === 4) palList.quadPalettes = out;
                     } catch (e) {}
                 }
             }
@@ -2114,20 +2122,42 @@ Item {
                             font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditMuted
                             wrapMode: Text.WordWrap
                         }
-                        // 四象限均色：一张色卡，四个颜色直接铺满卡内 2×2（左上/右上/左下/右下），
-                        // 色块之间无缝，外层圆角由 clip 裁出来，纯展示。
-                        Rectangle {
-                            width: parent.width; height: 240; radius: 16
-                            color: root.redditCard
-                            clip: true
-                            Grid {
-                                anchors.fill: parent
-                                columns: 2; rows: 2
-                                Repeater {
-                                    model: palList.quadColors
-                                    Rectangle {
-                                        required property var modelData
-                                        width: parent.width / 2; height: parent.height / 2; color: modelData
+                        // 四象限色卡：四张卡 2×2 带间隔，每张卡是一个象限，卡内两排色带
+                        // 放该象限挑出的主色（底色 + color0-14）。无文字、不可点，纯展示。
+                        Flow {
+                            width: parent.width
+                            spacing: 8
+                            Repeater {
+                                model: palList.quadPalettes
+                                Rectangle {
+                                    required property var modelData
+                                    width: (parent.width - 8) / 2; height: 116; radius: 16
+                                    color: root.redditCard
+                                    Column {
+                                        anchors { fill: parent; margins: 12 }
+                                        spacing: 8
+                                        Row {
+                                            id: band1
+                                            width: parent.width; spacing: 4
+                                            Repeater {
+                                                model: modelData.dots.slice(0, 8)
+                                                Rectangle {
+                                                    required property var modelData
+                                                    width: (band1.width - band1.spacing * 7) / 8; height: 40; radius: 6; color: modelData
+                                                }
+                                            }
+                                        }
+                                        Row {
+                                            id: band2
+                                            width: parent.width; spacing: 4
+                                            Repeater {
+                                                model: modelData.dots.slice(8, 16)
+                                                Rectangle {
+                                                    required property var modelData
+                                                    width: (band2.width - band2.spacing * 7) / 8; height: 40; radius: 6; color: modelData
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
