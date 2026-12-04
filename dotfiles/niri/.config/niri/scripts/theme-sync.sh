@@ -119,11 +119,20 @@ _debug "notification manager: $NOTIF_MGR"
 BAR=$(detect_bar)
 _debug "active bar: $BAR"
 
+# 通知收敛：全脚本只允许一个 notify-send 出口。每次换壁纸最多弹一个
+# mako 通知：失败时立即弹一次、调用方随即退出；成功时只弹一次。
+_NOTIFIED=0
+notify_once() {  # $1: 标题 $2: 正文 $3: 图标（默认 dialog-error） $4: 毫秒（默认 5000）
+    [ "$_NOTIFIED" = 1 ] && return 0
+    _NOTIFIED=1
+    notify-send -i "${3:-dialog-error}" "$1" "$2" -t "${4:-5000}" 2>/dev/null &
+}
+
 if [ -z "$WALLPAPER" ] || [ ! -f "$WALLPAPER" ]; then
     _debug "wallpaper detected: $WALLPAPER"
     if ! $PREVIEW; then
         echo -e "\033[0;31m错误: 无法获取壁纸路径。\033[0m"
-        notify-send -i dialog-error "主题同步失败" "无法获取壁纸路径" -t 5000 2>/dev/null &
+        notify_once "主题同步失败（壁纸路径）" "无法获取壁纸路径"
     fi
     exit 1
 fi
@@ -300,14 +309,19 @@ huehub_palette_json() {
         huehub palette --json "$flag" --wallpaper "$WORK_SMALL" 2>"$HUEHUB_ERR"
     fi
 }
-huehub_fail() {  # $1: 哪一步
-    local reason
+huehub_fail() {  # $1: 哪一步，如 palette(--dark) / theme-json(--dark)
+    local reason comp
     reason=$(head -1 "$HUEHUB_ERR" 2>/dev/null | sed 's/^huehub: //')
     [ -n "$reason" ] || reason="huehub palette 取色失败"
+    case "$1" in
+        palette*) comp="huehub palette" ;;
+        theme-json*) comp="theme-json" ;;
+        *) comp="$1" ;;
+    esac
     _debug "huehub failed ($1): $reason"
     if ! $PREVIEW; then
         echo -e "\033[0;31m$reason，已保留原配色。\033[0m"
-        notify-send -i dialog-error "主题同步失败" "$reason" -t 5000 2>/dev/null &
+        notify_once "主题同步失败（$comp）" "$reason"
     fi
     rm -f "$HUEHUB_ERR"
     exit 1
@@ -459,7 +473,7 @@ if ! flock -n 9; then
     done
     # 最多等 120s：正常只剩可杀的 theme-sync 持有者，超时说明有外部进程占锁，
     # 大声失败而不是静默排队（之前静默排队攒了 20+ 进程还没人知道）。
-    flock -w 120 9 || { echo "等待串行锁超时，放弃本次同步"; notify-send -i dialog-error "主题同步失败" "串行锁被外部占用" -t 5000 2>/dev/null & exit 1; }
+    flock -w 120 9 || { echo "等待串行锁超时，放弃本次同步"; notify_once "主题同步失败（串行锁）" "串行锁被外部占用"; exit 1; }
 fi
 if [ "$(cat "$HOME/.cache/by-mgr/theme-sync.latest" 2>/dev/null)" != "$RUN_ID" ]; then
     echo "已有更新的同步请求，本次结果丢弃"
@@ -1418,11 +1432,11 @@ if [ -n "$WAYLAND_DISPLAY" ]; then
     fi
 
     echo -e "\033[0;32m桌面组件已刷新！\033[0m"
-    [ "$WALLPAPER_CHANGED" = true ] && notify-send -i dialog-ok "主题同步" "配色更新完成" -t 3000 2>/dev/null & true
+    [ "$WALLPAPER_CHANGED" = true ] && notify_once "主题同步" "配色更新完成" dialog-ok 3000
     _debug "notify-send: 配色更新完成"
 else
     echo -e "\033[0;33m当前处于 TTY 环境，跳过进程热重载。\033[0m"
-    [ "$WALLPAPER_CHANGED" = true ] && notify-send -i dialog-ok "主题同步" "配色文件已生成" -t 3000 2>/dev/null & true
+    [ "$WALLPAPER_CHANGED" = true ] && notify_once "主题同步" "配色文件已生成" dialog-ok 3000
 fi
 
 # 慢任务后置：fcitx 皮肤+重启又慢又闪输入法，等前端信号全发完再做
