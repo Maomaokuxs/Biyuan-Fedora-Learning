@@ -361,7 +361,9 @@ huehub_theme_json() {
     elif [ "$PALETTE_SRC" = "selected" ] && [ "$flag" = "$MODE_FLAG" ]; then
         huehub palette --theme-json "$flag" --palette "$SELECTED_PALETTE" --wallpaper "$WORK_SMALL" 2>"$HUEHUB_ERR"
     else
-        huehub palette --theme-json "$flag" --wallpaper "$WORK_SMALL" 2>"$HUEHUB_ERR"
+        # 动态取色：先整图取 16 色同步（huehub_palette_json），再从四区
+        # 各出 16 色、按原算法挑 bg/fg/accent/muted（--quadrant-theme）。
+        huehub palette --theme-json "$flag" --wallpaper "$WORK_SMALL" --quadrant-theme 2>"$HUEHUB_ERR"
     fi
 }
 parse_theme_json() {  # $1: theme-json 输出；$2: 前缀 DAY|NIGHT
