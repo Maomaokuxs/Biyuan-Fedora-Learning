@@ -66,6 +66,14 @@ Item {
     property int groupTargetIndex: -1
     property string groupTargetZone: "bar"
     property bool groupMergeBefore: false
+    // 组已待命：长按 280ms 后只框出源槽、未正式抓组；再移动 >8px 才抓组，
+    // 松手没移动则取消待命、不吞点击。groupArmPill 是待命的那颗 pill。
+    property bool groupArmed: false
+    property var groupArmPill: null
+    // 组内插入下标：拖到组槽中心时落点对应的成员下标（-1 = 本次无组内插入）；
+    // bar / stow 各一份，与 dragHighlight* / dragStowHighlight* 同步赋值
+    property int dragMemberIndex: -1
+    property int dragStowMemberIndex: -1
 
     // ---------- 收纳抽屉（左区）----------
     // stowLayout = 已收纳槽位表（与 zoneLayout 同构），单独存 qs-bar-layout-stowed-left.json。
@@ -129,6 +137,8 @@ Item {
         p.pressHeld.connect(function(pill) { root.pillPressHeld(pill); });
         p.groupDragMoved.connect(function(wx, wy) { root.groupDragMoved(wx, wy); });
         p.groupDragEnded.connect(function() { root.groupDragEnd(); });
+        p.groupArmMoved.connect(function(wx, wy) { root.groupArmMoved(wx, wy); });
+        p.groupArmCanceled.connect(function() { root.groupArmCanceled(); });
     }
 
     // 窗口坐标：逐级累加祖先 x/y（本 Qt 版本 mapToItem(null) 不可靠，见 Pill.updateAnchor）
@@ -390,6 +400,14 @@ Item {
         root.dragStowHighlightMode = "";
         root.seamHystBar = -1;
         root.seamHystStow = -1;
+        // 防御：单颗拖起拖时若有残留待命（正常流程走不到），一并清掉，
+        // 免得待命 pill 的 groupArmed 残留、后续按压走岔路
+        if (root.groupArmed && root.groupArmPill)
+            root.groupArmPill.groupArmed = false;
+        root.groupArmed = false;
+        root.groupArmPill = null;
+        root.dragMemberIndex = -1;
+        root.dragStowMemberIndex = -1;
     }
     // 插入缝唯一化 + 迟滞（2026-10-22 修插入线在缝两侧跳变，与 Bar.qml 同构）：
     // 同一条缝原先有两个表示——左槽的 insertR 与右槽的 insertL，delegate
@@ -440,6 +458,25 @@ Item {
             return [seam, "insertL"];
         return [n - 1, "insertR"];
     }
+    // 组内插入下标：落点在组槽内时按成员中心算，落点在成员 k 中心之前 →
+    // 插到 k 之前；落在全部成员中心之后 → 插到末尾。pos 是窗口坐标
+    // （横向传 wx、竖向传 wy），成员几何取 holder（pill.parent），
+    // 拖拽中位置稳定；隐藏成员宽/高为 0，中心重合不影响落位
+    function memberInsertIndex(slotItem, pos, vertical) {
+        if (!slotItem || !slotItem.members)
+            return 0;
+        var ms = slotItem.members;
+        var m = ms.length;
+        for (var k = 0; k < ms.length; k++) {
+            var h = ms[k] ? ms[k].parent : null;
+            if (!h)
+                continue;
+            var hp = root.absPosOf(h);
+            var c = vertical ? (hp.y + h.height / 2) : (hp.x + h.width / 2);
+            if (pos < c) { m = k; break; }
+        }
+        return m;
+    }
 
     // ---------- 竖条拖拽命中（与 Bar 右区同构，无托盘特例）----------
     function settleInsertSeamV(band, rawSeam, wy) {
@@ -483,6 +520,7 @@ Item {
         root.uiState.dragY = wy;
         var type = "none", tIndex = -1, hlIndex = -1, hlMode = "";
         var zone = "bar", sHlIndex = -1, sHlMode = "";
+        var mIdx = -1, sMIdx = -1;
         var b = root.vBands();
         var inBar = wx >= b.barX0 && wx <= b.barX1 && wy >= 0 && wy <= b.winH;
         var stowDone = false;
@@ -498,7 +536,13 @@ Item {
                     var sfy = (wy - ssp.y) / ss.height;
                     if (sfy < 0.22) { type = "insert"; tIndex = si; sHlIndex = si; sHlMode = "insertL"; }
                     else if (sfy > 0.78) { type = "insert"; tIndex = si + 1; sHlIndex = si; sHlMode = "insertR"; }
-                    else { type = "merge"; tIndex = si; sHlIndex = si; sHlMode = "merge"; }
+                    else {
+                        var tgtIdsS = root.stowLayout[si];
+                        if (tgtIdsS && tgtIdsS.length >= 2) {
+                            type = "insertIn"; tIndex = si; sHlIndex = si; sHlMode = "insertIn";
+                            sMIdx = root.memberInsertIndex(ss, wy, true);
+                        } else { type = "merge"; tIndex = si; sHlIndex = si; sHlMode = "merge"; }
+                    }
                     break;
                 }
             }
@@ -519,6 +563,9 @@ Item {
                 type = "insert"; tIndex = sp2; zone = "stow"; stowDone = true;
                 if (sp2 < root.stowSlotItems.length) { sHlIndex = sp2; sHlMode = "insertL"; }
                 else { sHlIndex = root.stowSlotItems.length - 1; sHlMode = "insertR"; }
+            } else {
+                // 兜底：stowLayout 非空但槽 delegate 未就绪（stowSlotItems 为空），追加到抽屉末尾，别静默掉线
+                type = "insert"; tIndex = root.stowLayout.length; zone = "stow"; stowDone = true;
             }
         }
         if (!stowDone && inBar) {
@@ -533,7 +580,15 @@ Item {
                     var fy = (wy - sp.y) / s.height;
                     if (fy < 0.22) { type = "insert"; tIndex = i; hlIndex = i; hlMode = "insertL"; }
                     else if (fy > 0.78) { type = "insert"; tIndex = i + 1; hlIndex = i; hlMode = "insertR"; }
-                    else { type = "merge"; tIndex = i; hlIndex = i; hlMode = "merge"; }
+                    else {
+                        // 组槽中心：按落点在成员之间算插入下标（组内插入），不再整组 append；
+                        // 单颗槽中心仍是 merge（并成一组）
+                        var tgtIds = root.zoneLayout[i];
+                        if (tgtIds && tgtIds.length >= 2) {
+                            type = "insertIn"; tIndex = i; hlIndex = i; hlMode = "insertIn";
+                            mIdx = root.memberInsertIndex(s, wy, true);
+                        } else { type = "merge"; tIndex = i; hlIndex = i; hlMode = "merge"; }
+                    }
                     break;
                 }
             }
@@ -554,6 +609,22 @@ Item {
                 }
             }
         }
+        // 空白落位（与组拖拽同款）：栏带内任意 y 都接受，按槽中心定插入点
+        if (type === "none") {
+            if (root.stowOpenHere && wx >= b.stowX0 && wx <= b.stowX1 && wy >= 0 && wy <= b.winH) {
+                type = "insert"; tIndex = root.stowLayout.length; zone = "stow";
+            } else if (wx >= b.barX0 && wx <= b.barX1 && wy >= 0 && wy <= b.winH) {
+                var p = root.zoneLayout.length;
+                for (var k = 0; k < root.slotItems.length; k++) {
+                    var sk = root.slotItems[k];
+                    if (!sk)
+                        continue;
+                    var skp = root.absPosOf(sk);
+                    if (wy < skp.y + sk.height / 2) { p = k; break; }
+                }
+                type = "insert"; tIndex = p; zone = "bar";
+            }
+        }
         if (type === "insert") {
             tIndex = root.settleInsertSeamV(zone, tIndex, wy);
             var shl = root.seamHighlight(zone, tIndex);
@@ -567,6 +638,8 @@ Item {
         root.dragTargetZone = zone;
         root.dragStowHighlightIndex = sHlIndex;
         root.dragStowHighlightMode = sHlMode;
+        root.dragMemberIndex = mIdx;
+        root.dragStowMemberIndex = sMIdx;
     }
     function groupDragMovedV(wx, wy) {
         if (!root.groupActive)
@@ -575,6 +648,7 @@ Item {
         root.uiState.dragY = wy;
         var type = "none", tIndex = -1, hlIndex = -1, hlMode = "";
         var zone = "bar", sHlIndex = -1, sHlMode = "";
+        var mIdx = -1, sMIdx = -1;
         var gBefore = false;
         var b = root.vBands();
         var inBar = wx >= b.barX0 && wx <= b.barX1 && wy >= 0 && wy <= b.winH;
@@ -591,7 +665,13 @@ Item {
                     var sfy = (wy - ssp.y) / ss.height;
                     if (sfy < 0.22) { type = "insert"; tIndex = si; sHlIndex = si; sHlMode = "insertL"; }
                     else if (sfy > 0.78) { type = "insert"; tIndex = si + 1; sHlIndex = si; sHlMode = "insertR"; }
-                    else { type = "merge"; tIndex = si; sHlIndex = si; sHlMode = "merge"; gBefore = sfy < 0.5; }
+                    else {
+                        var tgtIdsS = root.stowLayout[si];
+                        if (tgtIdsS && tgtIdsS.length >= 2) {
+                            type = "insertIn"; tIndex = si; sHlIndex = si; sHlMode = "insertIn";
+                            sMIdx = root.memberInsertIndex(ss, wy, true);
+                        } else { type = "merge"; tIndex = si; sHlIndex = si; sHlMode = "merge"; gBefore = sfy < 0.5; }
+                    }
                     break;
                 }
             }
@@ -612,6 +692,9 @@ Item {
                 type = "insert"; tIndex = sp2; zone = "stow"; stowDone = true;
                 if (sp2 < root.stowSlotItems.length) { sHlIndex = sp2; sHlMode = "insertL"; }
                 else { sHlIndex = root.stowSlotItems.length - 1; sHlMode = "insertR"; }
+            } else {
+                // 兜底：stowLayout 非空但槽 delegate 未就绪（stowSlotItems 为空），追加到抽屉末尾，别静默掉线
+                type = "insert"; tIndex = root.stowLayout.length; zone = "stow"; stowDone = true;
             }
         }
         if (!stowDone && inBar) {
@@ -626,7 +709,13 @@ Item {
                     var fy = (wy - sp.y) / s.height;
                     if (fy < 0.22) { type = "insert"; tIndex = i; hlIndex = i; hlMode = "insertL"; }
                     else if (fy > 0.78) { type = "insert"; tIndex = i + 1; hlIndex = i; hlMode = "insertR"; }
-                    else { type = "merge"; tIndex = i; hlIndex = i; hlMode = "merge"; gBefore = fy < 0.5; }
+                    else {
+                        var tgtIds = root.zoneLayout[i];
+                        if (tgtIds && tgtIds.length >= 2) {
+                            type = "insertIn"; tIndex = i; hlIndex = i; hlMode = "insertIn";
+                            mIdx = root.memberInsertIndex(s, wy, true);
+                        } else { type = "merge"; tIndex = i; hlIndex = i; hlMode = "merge"; gBefore = fy < 0.5; }
+                    }
                     break;
                 }
             }
@@ -647,14 +736,21 @@ Item {
                 }
             }
         }
+        // 空白落位：栏带内任意 y 都接受，按槽中心定插入点（无槽时追加到末尾），
+        // 不再只认 toolZoneV 纵向范围 ±24px 的窄缝
         if (type === "none") {
             if (root.stowOpenHere && wx >= b.stowX0 && wx <= b.stowX1 && wy >= 0 && wy <= b.winH) {
                 type = "insert"; tIndex = root.stowLayout.length; zone = "stow";
             } else if (wx >= b.barX0 && wx <= b.barX1 && wy >= 0 && wy <= b.winH) {
-                var bzp = root.absPosOf(toolZoneV);
-                if (wy >= bzp.y - 24 && wy <= bzp.y + toolZoneV.height + 24) {
-                    type = "insert"; tIndex = root.zoneLayout.length; zone = "bar";
+                var p = root.zoneLayout.length;
+                for (var k = 0; k < root.slotItems.length; k++) {
+                    var sk = root.slotItems[k];
+                    if (!sk)
+                        continue;
+                    var skp = root.absPosOf(sk);
+                    if (wy < skp.y + sk.height / 2) { p = k; break; }
                 }
+                type = "insert"; tIndex = p; zone = "bar";
             }
         }
         if (type === "insert") {
@@ -674,6 +770,8 @@ Item {
         root.dragHighlightMode = hlMode;
         root.dragStowHighlightIndex = sHlIndex;
         root.dragStowHighlightMode = sHlMode;
+        root.dragMemberIndex = mIdx;
+        root.dragStowMemberIndex = sMIdx;
     }
     function pillDragMoved(wx, wy) {
         if (root.vertical) { root.pillDragMovedV(wx, wy); return; }
@@ -683,6 +781,7 @@ Item {
         root.uiState.dragY = wy;
         var type = "none", tIndex = -1, hlIndex = -1, hlMode = "";
         var zone = "bar", sHlIndex = -1, sHlMode = "";
+        var mIdx = -1, sMIdx = -1;
         var inBar = wx >= -20 && wy >= root.bandBarY0 && wy <= root.bandBarY1;
         // 收纳层命中（优先于 bar）：抽屉展开且指针在抽屉带（窗口 y 48..92）内，
         // 按抽屉槽判定；规则与 bar 槽同构（边缘 insert / 中心 merge）
@@ -699,7 +798,13 @@ Item {
                     var sfx = (wx - ssp.x) / ss.width;
                     if (sfx < 0.22) { type = "insert"; tIndex = si; sHlIndex = si; sHlMode = "insertL"; }
                     else if (sfx > 0.78) { type = "insert"; tIndex = si + 1; sHlIndex = si; sHlMode = "insertR"; }
-                    else { type = "merge"; tIndex = si; sHlIndex = si; sHlMode = "merge"; }
+                    else {
+                        var tgtIdsS = root.stowLayout[si];
+                        if (tgtIdsS && tgtIdsS.length >= 2) {
+                            type = "insertIn"; tIndex = si; sHlIndex = si; sHlMode = "insertIn";
+                            sMIdx = root.memberInsertIndex(ss, wx, false);
+                        } else { type = "merge"; tIndex = si; sHlIndex = si; sHlMode = "merge"; }
+                    }
                     break;
                 }
             }
@@ -722,6 +827,9 @@ Item {
                 type = "insert"; tIndex = sp2; zone = "stow"; stowDone = true;
                 if (sp2 < root.stowSlotItems.length) { sHlIndex = sp2; sHlMode = "insertL"; }
                 else { sHlIndex = root.stowSlotItems.length - 1; sHlMode = "insertR"; }
+            } else {
+                // 兜底：stowLayout 非空但槽 delegate 未就绪（stowSlotItems 为空），追加到抽屉末尾，别静默掉线
+                type = "insert"; tIndex = root.stowLayout.length; zone = "stow"; stowDone = true;
             }
         }
         if (!stowDone && inBar) {
@@ -736,7 +844,15 @@ Item {
                     var fx = (wx - sp.x) / s.width;
                     if (fx < 0.22) { type = "insert"; tIndex = i; hlIndex = i; hlMode = "insertL"; }
                     else if (fx > 0.78) { type = "insert"; tIndex = i + 1; hlIndex = i; hlMode = "insertR"; }
-                    else { type = "merge"; tIndex = i; hlIndex = i; hlMode = "merge"; }
+                    else {
+                        // 组槽中心：按落点在成员之间算插入下标（组内插入），不再整组 append；
+                        // 单颗槽中心仍是 merge（并成一组）
+                        var tgtIds = root.zoneLayout[i];
+                        if (tgtIds && tgtIds.length >= 2) {
+                            type = "insertIn"; tIndex = i; hlIndex = i; hlMode = "insertIn";
+                            mIdx = root.memberInsertIndex(s, wx, false);
+                        } else { type = "merge"; tIndex = i; hlIndex = i; hlMode = "merge"; }
+                    }
                     break;
                 }
             }
@@ -757,6 +873,23 @@ Item {
                 }
             }
         }
+        // 空白落位（与组拖拽同款）：两带内仍未命中 → 单颗作为独立槽追加到该区末尾；
+        // 栏带内任意 x 都接受，按槽中心定插入点
+        if (type === "none") {
+            if (root.stowOpenHere && wx >= -20 && wy >= root.bandStowY0 && wy <= root.bandStowY1) {
+                type = "insert"; tIndex = root.stowLayout.length; zone = "stow";
+            } else if (wx >= -20 && wy >= root.bandBarY0 && wy <= root.bandBarY1) {
+                var p = root.zoneLayout.length;
+                for (var k = 0; k < root.slotItems.length; k++) {
+                    var sk = root.slotItems[k];
+                    if (!sk)
+                        continue;
+                    var skp = root.absPosOf(sk);
+                    if (wx < skp.x + sk.width / 2) { p = k; break; }
+                }
+                type = "insert"; tIndex = p; zone = "bar";
+            }
+        }
         if (type === "insert") {
             // 插入缝定案：迟滞 + 高亮规范化（见 settleInsertSeam 注释）
             tIndex = root.settleInsertSeam(zone, tIndex, wx);
@@ -771,6 +904,8 @@ Item {
         root.dragTargetZone = zone;
         root.dragStowHighlightIndex = sHlIndex;
         root.dragStowHighlightMode = sHlMode;
+        root.dragMemberIndex = mIdx;
+        root.dragStowMemberIndex = sMIdx;
     }
     // dragEnd 统一收尾：清重入守卫 + 按抽屉的开法（UiState.stowPersistent）决定去留：
     // 持久模式（背景手势打开）→ 不预约关闭，抽屉保持打开；
@@ -798,11 +933,14 @@ Item {
         var from = root.dragFromSlot;
         var fromZone = root.dragFromZone;
         var toZone = root.dragTargetZone;
+        var mIdx = toZone === "stow" ? root.dragStowMemberIndex : root.dragMemberIndex;
         root.dragId = "";
         root.dragHighlightIndex = -1;
         root.dragHighlightMode = "";
         root.dragStowHighlightIndex = -1;
         root.dragStowHighlightMode = "";
+        root.dragMemberIndex = -1;
+        root.dragStowMemberIndex = -1;
         root.dragTargetType = "none";
         root.dragTargetIndex = -1;
         root.dragTargetZone = "bar";
@@ -843,6 +981,22 @@ Item {
         var shift = (emptied && fromZone === toZone && from < t) ? 1 : 0;
         if (type === "merge") {
             dstLayout[t - shift].push(pid);
+        } else if (type === "insertIn") {
+            // 组内按位插入：m 是落点算出的成员下标（摘除前）；同槽换位时
+            // 源成员已摘、后位前移一位；跨槽/跨区时 m 不变。插后换 anchor
+            // 会跟新首成员变色，是 anchor 规则的自然结果
+            var tgtArr = dstLayout[t - shift];
+            if (!tgtArr) {
+                console.warn("[toolzone] dragEnd abort: insertIn target missing");
+                root.finishDragEnd();
+                return;
+            }
+            var m = mIdx;
+            if (toZone === fromZone && t === from && fix < m)
+                m = m - 1;
+            if (m < 0) m = 0;
+            if (m > tgtArr.length) m = tgtArr.length;
+            tgtArr.splice(m, 0, pid);
         } else {
             var p = t - shift;
             if (p < 0) p = 0;
@@ -888,12 +1042,15 @@ Item {
         root.finishDragEnd();
     }
 
-    // ---------- 整组拖拽（长按抓组，与 Bar.qml 同构）----------
+    // ---------- 整组拖拽（长按待命 + 移动抓组，与 Bar.qml 同构）----------
     // Pill 长按发来 pressHeld：定位源槽，成员 <2 直接返回（Pill 侧无状态
-    // 变化，回落单颗拖/点击）；≥2 才抓组并回调用 pill.beginGroupDrag() 接管
-    // 本次按压（此后该 pill 的移动/松手改走 group* 信号）。
+    // 变化，回落单颗拖/点击）；≥2 只进入「组已待命」——把源槽框出来、
+    // 记下源槽与成员，不直接抓组：此后再移动 >8px，Pill 发 groupArmMoved
+    // 才正式抓组（grabGroup）；松手没移动发 groupArmCanceled，待命取消、
+    // 本次按压按点击处理。背景抓组区（组背景 MouseArea）不走长按，
+    // 直接调 grabGroupFromSlot。
     function pillPressHeld(pill) {
-        if (!pill || root.groupActive || root.dragId !== "")
+        if (!pill || root.groupActive || root.groupArmed || root.dragId !== "")
             return;
         var pid = pill.pillId;
         var fromZone = "bar", from = -1;
@@ -910,10 +1067,43 @@ Item {
         var ids = (fromZone === "stow" ? root.stowLayout : root.zoneLayout)[from].slice();
         if (ids.length < 2)
             return;
-        root.groupActive = true;
+        // 待命：记下源槽与成员、把源槽框出来（复用 merge 边框高亮），
+        // 不置 groupActive、不发幽灵、不调 beginGroupDrag
+        root.groupArmed = true;
+        root.groupArmPill = pill;
         root.groupIds = ids;
         root.groupFromZone = fromZone;
         root.groupFromSlot = from;
+        root.groupTargetType = "none";
+        root.groupTargetIndex = -1;
+        root.groupTargetZone = fromZone;
+        root.groupMergeBefore = false;
+        root.dragTargetType = "none";
+        root.dragTargetIndex = -1;
+        root.dragTargetZone = fromZone;
+        root.dragHighlightIndex = -1;
+        root.dragHighlightMode = "";
+        root.dragStowHighlightIndex = -1;
+        root.dragStowHighlightMode = "";
+        root.dragMemberIndex = -1;
+        root.dragStowMemberIndex = -1;
+        root.seamHystBar = -1;
+        root.seamHystStow = -1;
+        if (fromZone === "stow") { root.dragStowHighlightIndex = from; root.dragStowHighlightMode = "merge"; }
+        else { root.dragHighlightIndex = from; root.dragHighlightMode = "merge"; }
+        pill.groupArmed = true;
+        console.warn("[toolzone] groupArmed " + JSON.stringify(ids) + " from " + fromZone + " slot " + from);
+    }
+    // 正式抓组（待命后移动、或背景抓组区直接调）：用待命时记下的源槽与
+    // 成员发幽灵、置 groupActive、调 pill.beginGroupDrag() 接管本次按压。
+    // pill 可为 null（背景抓组区来，位置回落只用槽位坐标）。
+    function grabGroup(pill) {
+        var fromZone = root.groupFromZone;
+        var from = root.groupFromSlot;
+        var ids = root.groupIds;
+        if (from < 0 || ids.length < 2)
+            return false;
+        root.groupActive = true;
         root.groupTargetType = "none";
         root.groupTargetIndex = -1;
         root.groupTargetZone = fromZone;
@@ -925,6 +1115,8 @@ Item {
         root.dragHighlightMode = "";
         root.dragStowHighlightIndex = -1;
         root.dragStowHighlightMode = "";
+        root.dragMemberIndex = -1;
+        root.dragStowMemberIndex = -1;
         root.seamHystBar = -1;
         root.seamHystStow = -1;
         // 幽灵（先填内容再置 active，与 pillDragStart 同序）：宽=整组槽位宽
@@ -947,7 +1139,7 @@ Item {
             var sap = root.absPosOf(slotItem);
             root.uiState.dragX = sap.x + slotItem.width / 2;
             root.uiState.dragY = sap.y + 16;
-        } else {
+        } else if (pill) {
             var pap = root.absPosOf(pill);
             root.uiState.dragX = pap.x + pill.width / 2;
             root.uiState.dragY = pap.y + 16;
@@ -961,8 +1153,63 @@ Item {
         root.uiState.stowScreen = root.screenName;
         root.uiState.stowOpen = true;
         root.uiState.cancelStowClose();
-        pill.beginGroupDrag();
+        if (pill)
+            pill.beginGroupDrag();
         console.warn("[toolzone] groupGrab " + JSON.stringify(ids) + " from " + fromZone + " slot " + from);
+        return true;
+    }
+    // 待命后移动 >8px：Pill 发来 groupArmMoved，正式抓组并把本次移动交给 groupDragMoved
+    function groupArmMoved(wx, wy) {
+        if (!root.groupArmed)
+            return;
+        var pill = root.groupArmPill;
+        root.groupArmed = false;
+        root.groupArmPill = null;
+        if (pill)
+            pill.groupArmed = false;
+        if (!root.grabGroup(pill))
+            return;
+        root.groupDragMoved(wx, wy);
+    }
+    // 待命后松手没移动：Pill 发来 groupArmCanceled，待命取消、高亮清掉，不吞点击
+    function groupArmCanceled() {
+        if (!root.groupArmed)
+            return;
+        root.groupArmed = false;
+        root.groupArmPill = null;
+        root.groupIds = [];
+        root.groupFromSlot = -1;
+        root.groupFromZone = "bar";
+        root.groupTargetType = "none";
+        root.groupTargetIndex = -1;
+        root.groupTargetZone = "bar";
+        root.dragTargetType = "none";
+        root.dragTargetIndex = -1;
+        root.dragTargetZone = "bar";
+        root.dragHighlightIndex = -1;
+        root.dragHighlightMode = "";
+        root.dragStowHighlightIndex = -1;
+        root.dragStowHighlightMode = "";
+        root.dragMemberIndex = -1;
+        root.dragStowMemberIndex = -1;
+    }
+    // 背景抓组区（组背景边距/成员间缝隙的 MouseArea）直接抓组：按区+槽下标
+    // 记下源槽与成员后走 grabGroup，不用等 280ms 长按
+    function grabGroupFromSlot(zone, slotIdx, pill) {
+        if (root.groupActive || root.groupArmed || root.dragId !== "")
+            return false;
+        var layout = zone === "stow" ? root.stowLayout : root.zoneLayout;
+        if (slotIdx < 0 || slotIdx >= layout.length)
+            return false;
+        var ids = layout[slotIdx].slice();
+        if (ids.length < 2)
+            return false;
+        root.groupArmed = false;
+        root.groupArmPill = null;
+        root.groupFromZone = zone;
+        root.groupFromSlot = slotIdx;
+        root.groupIds = ids;
+        return root.grabGroup(pill);
     }
     // 命中判定与 pillDragMoved 同构（fx 0.22/0.78 边缘、中心 merge、间隙兜底
     // 按槽中心定插入点），差异有二：merge 另记 groupMergeBefore（落点在目标
@@ -977,6 +1224,7 @@ Item {
         root.uiState.dragY = wy;
         var type = "none", tIndex = -1, hlIndex = -1, hlMode = "";
         var zone = "bar", sHlIndex = -1, sHlMode = "";
+        var mIdx = -1, sMIdx = -1;
         var gBefore = false;
         var inBar = wx >= -20 && wy >= root.bandBarY0 && wy <= root.bandBarY1;
         var stowDone = false;
@@ -992,7 +1240,13 @@ Item {
                     var sfx = (wx - ssp.x) / ss.width;
                     if (sfx < 0.22) { type = "insert"; tIndex = si; sHlIndex = si; sHlMode = "insertL"; }
                     else if (sfx > 0.78) { type = "insert"; tIndex = si + 1; sHlIndex = si; sHlMode = "insertR"; }
-                    else { type = "merge"; tIndex = si; sHlIndex = si; sHlMode = "merge"; gBefore = sfx < 0.5; }
+                    else {
+                        var tgtIdsS = root.stowLayout[si];
+                        if (tgtIdsS && tgtIdsS.length >= 2) {
+                            type = "insertIn"; tIndex = si; sHlIndex = si; sHlMode = "insertIn";
+                            sMIdx = root.memberInsertIndex(ss, wx, false);
+                        } else { type = "merge"; tIndex = si; sHlIndex = si; sHlMode = "merge"; gBefore = sfx < 0.5; }
+                    }
                     break;
                 }
             }
@@ -1013,6 +1267,9 @@ Item {
                 type = "insert"; tIndex = sp2; zone = "stow"; stowDone = true;
                 if (sp2 < root.stowSlotItems.length) { sHlIndex = sp2; sHlMode = "insertL"; }
                 else { sHlIndex = root.stowSlotItems.length - 1; sHlMode = "insertR"; }
+            } else {
+                // 兜底：stowLayout 非空但槽 delegate 未就绪（stowSlotItems 为空），追加到抽屉末尾，别静默掉线
+                type = "insert"; tIndex = root.stowLayout.length; zone = "stow"; stowDone = true;
             }
         }
         if (!stowDone && inBar) {
@@ -1027,7 +1284,14 @@ Item {
                     var fx = (wx - sp.x) / s.width;
                     if (fx < 0.22) { type = "insert"; tIndex = i; hlIndex = i; hlMode = "insertL"; }
                     else if (fx > 0.78) { type = "insert"; tIndex = i + 1; hlIndex = i; hlMode = "insertR"; }
-                    else { type = "merge"; tIndex = i; hlIndex = i; hlMode = "merge"; gBefore = fx < 0.5; }
+                    else {
+                        // 组槽中心：被拖组按成员下标插进目标组；单颗槽中心仍是 merge（gBefore 定前后）
+                        var tgtIds = root.zoneLayout[i];
+                        if (tgtIds && tgtIds.length >= 2) {
+                            type = "insertIn"; tIndex = i; hlIndex = i; hlMode = "insertIn";
+                            mIdx = root.memberInsertIndex(s, wx, false);
+                        } else { type = "merge"; tIndex = i; hlIndex = i; hlMode = "merge"; gBefore = fx < 0.5; }
+                    }
                     break;
                 }
             }
@@ -1048,15 +1312,22 @@ Item {
                 }
             }
         }
-        // 空白落位：两带内仍未命中 → 整组作为独立槽追加到该区末尾
+        // 空白落位：两带内仍未命中 → 整组作为独立槽追加到该区末尾；
+        // 栏带内任意 x 都接受，按槽中心定插入点（无槽时追加到末尾），
+        // 不再只认 toolZone 左右 ±24px 的窄缝
         if (type === "none") {
             if (root.stowOpenHere && wx >= -20 && wy >= root.bandStowY0 && wy <= root.bandStowY1) {
                 type = "insert"; tIndex = root.stowLayout.length; zone = "stow";
             } else if (wx >= -20 && wy >= root.bandBarY0 && wy <= root.bandBarY1) {
-                var bzp = root.absPosOf(toolZone);
-                if (wx >= bzp.x - 24 && wx <= bzp.x + toolZone.width + 24) {
-                    type = "insert"; tIndex = root.zoneLayout.length; zone = "bar";
+                var p = root.zoneLayout.length;
+                for (var k = 0; k < root.slotItems.length; k++) {
+                    var sk = root.slotItems[k];
+                    if (!sk)
+                        continue;
+                    var skp = root.absPosOf(sk);
+                    if (wx < skp.x + sk.width / 2) { p = k; break; }
                 }
+                type = "insert"; tIndex = p; zone = "bar";
             }
         }
         if (type === "insert") {
@@ -1078,6 +1349,8 @@ Item {
         root.dragHighlightMode = hlMode;
         root.dragStowHighlightIndex = sHlIndex;
         root.dragStowHighlightMode = sHlMode;
+        root.dragMemberIndex = mIdx;
+        root.dragStowMemberIndex = sMIdx;
     }
     function groupDragEnd() {
         root.uiState.dragActive = false;
@@ -1095,6 +1368,7 @@ Item {
         var t = root.groupTargetIndex;
         var toZone = root.groupTargetZone;
         var mergeBefore = root.groupMergeBefore;
+        var mIdx = toZone === "stow" ? root.dragStowMemberIndex : root.dragMemberIndex;
         root.groupActive = false;
         root.groupIds = [];
         root.groupFromSlot = -1;
@@ -1106,6 +1380,10 @@ Item {
         root.dragHighlightMode = "";
         root.dragStowHighlightIndex = -1;
         root.dragStowHighlightMode = "";
+        root.dragMemberIndex = -1;
+        root.dragStowMemberIndex = -1;
+        root.groupArmed = false;
+        root.groupArmPill = null;
         root.dragTargetType = "none";
         root.dragTargetIndex = -1;
         root.dragTargetZone = "bar";
@@ -1114,7 +1392,7 @@ Item {
             root.finishDragEnd();
             return;
         }
-        if (type === "merge" && toZone === fromZone && t === from) {
+        if ((type === "merge" || type === "insertIn") && toZone === fromZone && t === from) {
             // 合并回自身槽位：无变化，直接收尾
             root.finishDragEnd();
             return;
@@ -1142,6 +1420,19 @@ Item {
                 return;
             }
             dstLayout[t - shift] = mergeBefore ? ids.concat(tgt) : tgt.concat(ids);
+        } else if (type === "insertIn") {
+            // 被拖组按成员下标插进目标组（整段按原顺序）；同槽已在前面判 noop
+            var tgt2 = dstLayout[t - shift];
+            if (!tgt2) {
+                console.warn("[toolzone] groupDragEnd abort: insertIn target missing");
+                root.finishDragEnd();
+                return;
+            }
+            var m = mIdx;
+            if (m < 0) m = 0;
+            if (m > tgt2.length) m = tgt2.length;
+            for (var mi = 0; mi < ids.length; mi++)
+                tgt2.splice(m + mi, 0, ids[mi]);
         } else {
             var p = t - shift;
             if (p < 0) p = 0;
@@ -1207,11 +1498,35 @@ Item {
             property var members: []
             property var anchorPill: null
             property string dropMode: root.dragHighlightIndex === index ? root.dragHighlightMode : ""
+            property int dropMemberIndex: root.dragMemberIndex
+            property string zoneKind: "bar"
             property bool anyShown: {
                 for (var i = 0; i < members.length; i++)
                     if (members[i].shown)
                         return true;
                 return false;
+            }
+            // 组内插入缝的槽内坐标：0 = 组左/上缘，末位 = 组右/下缘，
+            // 中间按第 m 个成员 holder 的间缝（Row/Column 间隙）
+            function memberSeamX(m) {
+                if (m <= 0)
+                    return -2;
+                if (m >= members.length)
+                    return width;
+                var h = members[m] ? members[m].parent : null;
+                if (!h)
+                    return -2;
+                return slotRow.x + h.x - 2;
+            }
+            function memberSeamY(m) {
+                if (m <= 0)
+                    return -2;
+                if (m >= members.length)
+                    return height;
+                var h = members[m] ? members[m].parent : null;
+                if (!h)
+                    return -2;
+                return slotCol.y + h.y - 2;
             }
             // 竖条时槽位尺寸轴互换：高 = 成员 animH 之和（组 +2 上下边；
             // 工具条块间间距已收到最小，槽内列间距为 0，公式里不再加间隙项），
@@ -1247,6 +1562,42 @@ Item {
                 radius: 10
                 visible: slot.slotIds.length >= 2 && slot.anyShown
                 color: slot.anchorPill ? slot.anchorPill.normalBg : "transparent"
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton
+                    // 组抓取区：组背景边距/成员间缝隙处的按压（成员 pill 的
+                    // MouseArea 在上层先拿到事件，这里只收到缝隙处的按压）；
+                    // 按住移动 >8px 直接抓整组，不用等 280ms 长按；松手没
+                    // 移动不做任何事（背景区本来就没有点击动作）
+                    property point pressPt: Qt.point(0, 0)
+                    property bool armed: false
+                    // 本区抓起的组拖拽进行中：背景区持有本次按压，继续转发移动；
+                    // 没有它，抓组后 armed=false 且 groupActive=true，后续移动
+                    // 全被上面 return 吃掉，拖拽目标就冻住了
+                    property bool grabbing: false
+                    onPressed: mouseEvent => { pressPt = Qt.point(mouseEvent.x, mouseEvent.y); armed = true; }
+                    onPositionChanged: mouseEvent => {
+                        var sp = root.absPosOf(slot);
+                        if (grabbing) {
+                            if (root.groupActive)
+                                root.groupDragMoved(sp.x + mouseEvent.x, sp.y + mouseEvent.y);
+                            return;
+                        }
+                        if (!armed || root.groupActive || root.groupArmed)
+                            return;
+                        var dx = mouseEvent.x - pressPt.x;
+                        var dy = mouseEvent.y - pressPt.y;
+                        if (Math.sqrt(dx * dx + dy * dy) <= 8)
+                            return;
+                        armed = false;
+                        if (root.grabGroupFromSlot(slot.zoneKind, index, null)) {
+                            grabbing = true;
+                            root.groupDragMoved(sp.x + mouseEvent.x, sp.y + mouseEvent.y);
+                        }
+                    }
+                    onReleased: { armed = false; grabbing = false; if (root.groupActive) root.groupDragEnd(); }
+                    onCanceled: { armed = false; grabbing = false; if (root.groupActive) root.groupDragEnd(); }
+                }
             }
             Row {
                 id: slotRow
@@ -1282,6 +1633,15 @@ Item {
                 x: root.vertical ? 0 : parent.width; y: root.vertical ? parent.height : 0
                 color: root.theme.clockBg
                 visible: slot.dropMode === "insertR"
+                z: 5
+            }
+            Rectangle {
+                // 组内插入缝：落点在组内第 dropMemberIndex 个成员之前画线
+                // （0 = 组左缘，末位 = 组右缘，中间按成员 holder 间缝）
+                width: root.vertical ? parent.width : 2; height: root.vertical ? 2 : 32
+                x: root.vertical ? 0 : slot.memberSeamX(slot.dropMemberIndex); y: root.vertical ? slot.memberSeamY(slot.dropMemberIndex) : 0
+                color: root.theme.clockBg
+                visible: slot.dropMode === "insertIn"
                 z: 5
             }
 
@@ -1344,11 +1704,35 @@ Item {
             property var members: []
             property var anchorPill: null
             property string dropMode: (root.dragTargetZone === "stow" && root.dragStowHighlightIndex === index) ? root.dragStowHighlightMode : ""
+            property int dropMemberIndex: root.dragStowMemberIndex
+            property string zoneKind: "stow"
             property bool anyShown: {
                 for (var i = 0; i < members.length; i++)
                     if (members[i].shown)
                         return true;
                 return false;
+            }
+            // 组内插入缝的槽内坐标：0 = 组左/上缘，末位 = 组右/下缘，
+            // 中间按第 m 个成员 holder 的间缝（Row/Column 间隙）
+            function memberSeamX(m) {
+                if (m <= 0)
+                    return -2;
+                if (m >= members.length)
+                    return width;
+                var h = members[m] ? members[m].parent : null;
+                if (!h)
+                    return -2;
+                return slotRow.x + h.x - 2;
+            }
+            function memberSeamY(m) {
+                if (m <= 0)
+                    return -2;
+                if (m >= members.length)
+                    return height;
+                var h = members[m] ? members[m].parent : null;
+                if (!h)
+                    return -2;
+                return slotCol.y + h.y - 2;
             }
             // 竖条时槽位尺寸轴互换：高 = 成员 animH 之和（组 +2 上下边；
             // 工具条块间间距已收到最小，槽内列间距为 0，公式里不再加间隙项），
@@ -1384,6 +1768,42 @@ Item {
                 radius: 10
                 visible: slot.slotIds.length >= 2 && slot.anyShown
                 color: slot.anchorPill ? slot.anchorPill.normalBg : "transparent"
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton
+                    // 组抓取区：组背景边距/成员间缝隙处的按压（成员 pill 的
+                    // MouseArea 在上层先拿到事件，这里只收到缝隙处的按压）；
+                    // 按住移动 >8px 直接抓整组，不用等 280ms 长按；松手没
+                    // 移动不做任何事（背景区本来就没有点击动作）
+                    property point pressPt: Qt.point(0, 0)
+                    property bool armed: false
+                    // 本区抓起的组拖拽进行中：背景区持有本次按压，继续转发移动；
+                    // 没有它，抓组后 armed=false 且 groupActive=true，后续移动
+                    // 全被上面 return 吃掉，拖拽目标就冻住了
+                    property bool grabbing: false
+                    onPressed: mouseEvent => { pressPt = Qt.point(mouseEvent.x, mouseEvent.y); armed = true; }
+                    onPositionChanged: mouseEvent => {
+                        var sp = root.absPosOf(slot);
+                        if (grabbing) {
+                            if (root.groupActive)
+                                root.groupDragMoved(sp.x + mouseEvent.x, sp.y + mouseEvent.y);
+                            return;
+                        }
+                        if (!armed || root.groupActive || root.groupArmed)
+                            return;
+                        var dx = mouseEvent.x - pressPt.x;
+                        var dy = mouseEvent.y - pressPt.y;
+                        if (Math.sqrt(dx * dx + dy * dy) <= 8)
+                            return;
+                        armed = false;
+                        if (root.grabGroupFromSlot(slot.zoneKind, index, null)) {
+                            grabbing = true;
+                            root.groupDragMoved(sp.x + mouseEvent.x, sp.y + mouseEvent.y);
+                        }
+                    }
+                    onReleased: { armed = false; grabbing = false; if (root.groupActive) root.groupDragEnd(); }
+                    onCanceled: { armed = false; grabbing = false; if (root.groupActive) root.groupDragEnd(); }
+                }
             }
             Row {
                 id: slotRow
@@ -1419,6 +1839,15 @@ Item {
                 x: root.vertical ? 0 : parent.width; y: root.vertical ? parent.height : 0
                 color: root.theme.clockBg
                 visible: slot.dropMode === "insertR"
+                z: 5
+            }
+            Rectangle {
+                // 组内插入缝：落点在组内第 dropMemberIndex 个成员之前画线
+                // （0 = 组左缘，末位 = 组右缘，中间按成员 holder 间缝）
+                width: root.vertical ? parent.width : 2; height: root.vertical ? 2 : 32
+                x: root.vertical ? 0 : slot.memberSeamX(slot.dropMemberIndex); y: root.vertical ? slot.memberSeamY(slot.dropMemberIndex) : 0
+                color: root.theme.clockBg
+                visible: slot.dropMode === "insertIn"
                 z: 5
             }
 

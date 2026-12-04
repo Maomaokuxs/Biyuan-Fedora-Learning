@@ -127,15 +127,20 @@ Rectangle {
     property point pressPt: Qt.point(0, 0)
     property int pressButton: 0
 
-    // ---- 整组拖拽（长按抓组）：左键按住约 280ms 且单颗拖未起时发 pressHeld，
-    // 控制器判定源槽成员 ≥2 才回调用 beginGroupDrag() 接管本次按压：此后移动/
-    // 松手走 group* 信号，不触发单颗拖拽与点击。控制器不接管（单颗槽）时
+    // ---- 整组拖拽（长按待命 + 移动抓组）：左键按住约 280ms 且单颗拖未起时发 pressHeld，
+    // 控制器判定源槽成员 ≥2 就进入「组已待命」（源槽框出来，不直接抓组）：
+    // 此后再移动 >8px 发 groupArmMoved，控制器才正式抓组并接管本次按压
+    // （此后移动/松手走 group* 信号）；松手没移动发 groupArmCanceled，
+    // 待命取消、本次按压按点击处理，不吞点击。控制器不接管（单颗槽）时
     // 本组件无任何状态变化，后续移动照常起单颗拖、松手照常点击。
     // dragEnabled=false 时计时器不启动、信号永不发出，零影响。
     signal pressHeld(var pill)
     signal groupDragMoved(real wx, real wy)
     signal groupDragEnded()
+    signal groupArmMoved(real wx, real wy)
+    signal groupArmCanceled()
     property bool groupDragging: false
+    property bool groupArmed: false
     function beginGroupDrag() {
         if (root.dragging || root.groupDragging)
             return;
@@ -147,8 +152,14 @@ Rectangle {
         interval: 280
         repeat: false
         onTriggered: {
-            if (mouse.pressed && !root.dragging && root.pressButton === Qt.LeftButton)
+            if (mouse.pressed && !root.dragging && root.pressButton === Qt.LeftButton) {
+                // 触发时再查一次位移：280ms 内已移动 >8px 说明单颗拖已在路上，别再发 pressHeld
+                var dx = mouse.mouseX - root.pressPt.x;
+                var dy = mouse.mouseY - root.pressPt.y;
+                if (Math.sqrt(dx * dx + dy * dy) > 8)
+                    return;
                 root.pressHeld(root);
+            }
         }
     }
     // 窗口坐标：逐级累加祖先 x/y。本 Qt 版本 mapToItem(null) 近似返回原点
@@ -334,6 +345,18 @@ Rectangle {
         onPositionChanged: mouseEvent => {
             if (!root.dragEnabled || !pressed || root.pressButton !== Qt.LeftButton)
                 return;
+            if (root.groupArmed) {
+                // 待命状态：移动 >8px 才正式抓组（发 groupArmMoved，控制器接管）；
+                // 没越过门限就继续待命，不触发单颗拖
+                var adx = mouseEvent.x - root.pressPt.x;
+                var ady = mouseEvent.y - root.pressPt.y;
+                if (Math.sqrt(adx * adx + ady * ady) > 8) {
+                    root.groupArmed = false;
+                    var agp = root.absPos();
+                    root.groupArmMoved(agp.x + mouseEvent.x, agp.y + mouseEvent.y);
+                }
+                return;
+            }
             if (root.groupDragging) {
                 var gp = root.absPos();
                 root.groupDragMoved(gp.x + mouseEvent.x, gp.y + mouseEvent.y);
@@ -355,7 +378,11 @@ Rectangle {
         onReleased: {
             holdTimer.stop();
             root.scale = 1;
-            if (root.groupDragging) {
+            if (root.groupArmed) {
+                // 待命后松手没移动：取消待命，不吞点击（本次按压按点击处理）
+                root.groupArmed = false;
+                root.groupArmCanceled();
+            } else if (root.groupDragging) {
                 root.groupDragging = false;
                 root.suppressClick = true;
                 root.groupDragEnded();
@@ -368,7 +395,11 @@ Rectangle {
         onCanceled: {
             holdTimer.stop();
             root.scale = 1;
-            if (root.groupDragging) {
+            if (root.groupArmed) {
+                // 待命后松手没移动：取消待命，不吞点击（本次按压按点击处理）
+                root.groupArmed = false;
+                root.groupArmCanceled();
+            } else if (root.groupDragging) {
                 root.groupDragging = false;
                 root.suppressClick = true;
                 root.groupDragEnded();
