@@ -422,21 +422,20 @@ ShellRoot {
                     ShapePath {
                         strokeWidth: 0
                         fillColor: barTheme.bg
-                        startX: 18; startY: 0
-                        PathLine { x: stowShape.width - 18; y: 0 }
-                        PathArc { x: stowShape.width; y: 18; radiusX: 18; radiusY: 18; direction: PathArc.Clockwise }
+                        startX: 0; startY: 0
+                        PathLine { x: stowShape.width; y: 0 }
                         PathLine { x: stowShape.width; y: stowShape.height - 18 }
                         PathArc { x: stowShape.width - 18; y: stowShape.height; radiusX: 18; radiusY: 18; direction: PathArc.Clockwise }
                         PathLine { x: 18; y: stowShape.height }
                         PathArc { x: 0; y: stowShape.height - 18; radiusX: 18; radiusY: 18; direction: PathArc.Clockwise }
-                        PathLine { x: 0; y: 18 }
-                        PathArc { x: 18; y: 0; radiusX: 18; radiusY: 18; direction: PathArc.Clockwise }
+                        PathLine { x: 0; y: 0 }
                     }
                 }
                 // bar 与抽屉之间的分割细线：只在横向显示，位于与栏交界的那边
+                // 顶栏时在顶边（上两角已改直角，线改全宽）；底栏时在底边（下两角仍圆角 18，线保持内缩）
                 Rectangle {
-                    x: 18
-                    width: parent.width - 36
+                    x: barWin.barBottom ? 18 : 0
+                    width: barWin.barBottom ? parent.width - 36 : parent.width
                     height: 1
                     y: barWin.barBottom ? parent.height - 1 : 0
                     color: Qt.alpha(barTheme.fg, 0.3)
