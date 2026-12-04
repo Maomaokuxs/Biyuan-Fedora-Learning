@@ -175,6 +175,10 @@ else
     if ! $PREVIEW; then
         echo "$WALLPAPER" > "$HOME/.cache/by-mgr/last-wallpaper.tmp.$$"
         mv -f "$HOME/.cache/by-mgr/last-wallpaper.tmp.$$" "$HOME/.cache/by-mgr/last-wallpaper"
+        # 换壁纸时取消选定：selected-palette.json 是钉死某张壁纸的色值，
+        # 壁纸换了就清掉，取色回到壁纸；取色方式（selected-variant 的引擎）
+        # 不清，下面的取色仍用那个引擎。
+        rm -f "$HOME/.cache/by-mgr/selected-palette.json"
     fi
     # 回写 waypaper 配置：换壁纸入口有多条（随机脚本/rofi/waypaper UI），
     # 但昼夜切换走自动检测时优先读 waypaper config.ini；此处统一回写，
@@ -262,6 +266,15 @@ ENGINE_SETTING="$(printf '%s' "$ENGINE_SETTING" | sed 's/^[[:space:]]*//;s/[[:sp
 if [ "$ENGINE_SETTING" = "off" ]; then
     _debug "theme-engine=off, skip color sync"
     if $PREVIEW; then exit 1; else exit 0; fi
+fi
+
+# 选中的取色方式（控制中心点色卡时记在 selected-variant）：换壁纸只清色值、
+# 不清方式，取色仍用这个引擎；无选中时走 THEME_ENGINE/默认。
+if [ -f "$HOME/.config/by-mgr/selected-variant" ]; then
+    _VARIANT_ENGINE=$(cut -d'|' -f1 "$HOME/.config/by-mgr/selected-variant" 2>/dev/null | tr -d '[:space:]')
+    case "$_VARIANT_ENGINE" in
+        wallust|hellwal) export THEME_ENGINE="$_VARIANT_ENGINE" ;;
+    esac
 fi
 
 DEFAULT_PALETTE="$HOME/.config/by-mgr/default-palette.json"
