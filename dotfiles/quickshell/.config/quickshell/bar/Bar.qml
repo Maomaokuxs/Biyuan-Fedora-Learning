@@ -45,7 +45,7 @@ Item {
         visible: root.vertical
     }
     // 时钟居中容器（横向顶栏）：时钟固定在栏正中，不跟胶囊区走；
-    // 竖条时隐藏，时钟回胶囊列。锚在根上，与 hLay 的 RowLayout 无关，
+    // 竖条时隐藏，时钟进竖条居中容器。锚在根上，与 hLay 的 RowLayout 无关，
     // 左右模块多宽都不影响居中。
     Item {
         id: clockCenter
@@ -55,13 +55,27 @@ Item {
         width: clockPill.animW
         height: 32
     }
-    // 时钟归属：横向进居中容器，竖条回仓库等 pillZoneV 领养。
+    // 时钟居中容器（竖条）：与横向 clockCenter 同构，时钟固定在栏正中；
+    // 锚在根上，栏多高都不影响居中。
+    Item {
+        id: clockCenterV
+        visible: root.vertical
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.verticalCenter: parent.verticalCenter
+        width: clockPill.animW
+        height: clockPill.animH
+    }
+    // 时钟归属：横向进居中容器，竖条进竖条居中容器（固定居中，不进胶囊列）。
     // 在 applyOrientation 里同步调（Repeater 模型切换是异步的，
     // 先改归属再让槽位创建/销毁，守卫不会误收）。
     function applyClockCenter() {
         if (root.vertical) {
-            if (clockPill.parent !== pillWarehouse)
-                clockPill.parent = pillWarehouse;
+            clockPill.parent = clockCenterV;
+            clockPill.x = 0;
+            clockPill.y = 0;
+            clockPill.bare = false;
+            clockPill.drawerMode = false;
+            clockPill.vertical = true;
             return;
         }
         clockPill.parent = clockCenter;
@@ -114,7 +128,7 @@ Item {
     property var pillMap: ({})
     property var defaultZoneLayout: [["updates"], ["weather"], ["audio"], ["bri"], ["cpu"], ["pp"], ["mem"], ["net"], ["bt"], ["bat"], ["clock"], ["bell"], ["tray"], ["fcitx"], ["inhibit"], ["power"]]
     property var zoneLayout: defaultZoneLayout
-    // 横向胶囊区模型：排除时钟（时钟固定居中，不进胶囊区）；竖条仍用 zoneLayout
+    // 横向胶囊区模型：排除时钟（时钟固定居中，不进胶囊区）；竖条用 vZoneLayout（同理）
     property var hZoneLayout: {
         var out = [];
         for (var i = 0; i < root.zoneLayout.length; i++) {
@@ -125,14 +139,25 @@ Item {
         }
         return out;
     }
-    // 显示下标 ↔ zoneLayout 下标换算：横向模型 hZoneLayout 滤掉了含 clock 的槽，
-    // 显示下标与数据下标自时钟槽起差 1（bell 拖丢的根因，2026-12-04：显示槽 3 是
-    // bell，数据槽 3 却是 clock，命中/落位/自愈全按错了的下标走）；竖条模型就是
-    // zoneLayout，两域重合、换算恒等；抽屉无 clock、无需换算。
+    // 竖条胶囊区模型：与横向同理排除时钟（时钟固定居中，不进胶囊区）
+    property var vZoneLayout: {
+        var out = [];
+        for (var i = 0; i < root.zoneLayout.length; i++) {
+            var g = root.zoneLayout[i];
+            var hasClock = false;
+            for (var j = 0; j < g.length; j++) if (g[j] === "clock") { hasClock = true; break; }
+            if (!hasClock) out.push(g);
+        }
+        return out;
+    }
+    // 显示下标 ↔ zoneLayout 下标换算：两个方向的模型（hZoneLayout/vZoneLayout）
+    // 都滤掉了含 clock 的槽，显示下标与数据下标自时钟槽起差 1（bell 拖丢的
+    // 根因，2026-12-04：显示槽 3 是 bell，数据槽 3 却是 clock，命中/落位/
+    // 自愈全按错了的下标走）；两域换算在竖栏同样生效；抽屉无 clock、无需换算。
     // dispToDataIdx：显示槽/缝下标 → 数据下标；末缝（d == 显示槽数）→ zoneLayout.length
     // dataToDispIdx：数据槽下标 → 显示下标；含 clock 的槽无显示位 → -1
     function dispToDataIdx(d) {
-        if (root.vertical || d < 0) return d;
+        if (d < 0) return d;
         var seen = -1;
         for (var i = 0; i < root.zoneLayout.length; i++) {
             var g = root.zoneLayout[i];
@@ -145,7 +170,7 @@ Item {
         return root.zoneLayout.length;
     }
     function dataToDispIdx(z) {
-        if (root.vertical || z < 0) return z;
+        if (z < 0) return z;
         var d = -1;
         for (var i = 0; i < z && i < root.zoneLayout.length; i++) {
             var g = root.zoneLayout[i];
@@ -975,7 +1000,7 @@ Item {
                 if (wy >= sp.y && wy <= sp.y + s.height && wx >= sp.x - 8 && wx <= sp.x + s.width + 8) {
                     hit = i;
                     var fy = (wy - sp.y) / s.height;
-                    var slotIdsI = root.zoneLayout[i];
+                    var slotIdsI = root.zoneLayout[root.dispToDataIdx(i)];
                     var isTraySlot = slotIdsI && slotIdsI.length === 1 && slotIdsI[0] === "tray";
                     if (isTraySlot) {
                         if (fy < 0.5) { type = "insert"; tIndex = i; hlIndex = i; hlMode = "insertL"; }
@@ -986,7 +1011,7 @@ Item {
                     else {
                         // 组槽中心：按落点在成员之间算插入下标（组内插入），不再整组 append；
                         // 单颗槽中心仍是 merge（并成一组）
-                        var tgtIds = root.zoneLayout[i];
+                        var tgtIds = root.zoneLayout[root.dispToDataIdx(i)];
                         if (tgtIds && tgtIds.length >= 2) {
                             type = "insertIn"; tIndex = i; hlIndex = i; hlMode = "insertIn";
                             mIdx = root.memberInsertIndex(s, wy, true);
@@ -1034,6 +1059,9 @@ Item {
             if (zone === "stow") { sHlIndex = shl[0]; sHlMode = shl[1]; }
             else { hlIndex = shl[0]; hlMode = shl[1]; }
         }
+        // 落位下标统一成数据域（同横向 pillDragMoved；高亮下标仍是显示域，不动）
+        if (zone === "bar" && type !== "none")
+            tIndex = root.dispToDataIdx(tIndex);
         root.dragTargetType = type;
         root.dragTargetIndex = tIndex;
         root.dragHighlightIndex = hlIndex;
@@ -1110,7 +1138,7 @@ Item {
                 if (wy >= sp.y && wy <= sp.y + s.height && wx >= sp.x - 8 && wx <= sp.x + s.width + 8) {
                     hit = i;
                     var fy = (wy - sp.y) / s.height;
-                    var slotIdsI = root.zoneLayout[i];
+                    var slotIdsI = root.zoneLayout[root.dispToDataIdx(i)];
                     var isTraySlot = slotIdsI && slotIdsI.length === 1 && slotIdsI[0] === "tray";
                     if (isTraySlot) {
                         if (fy < 0.5) { type = "insert"; tIndex = i; hlIndex = i; hlMode = "insertL"; }
@@ -1119,7 +1147,7 @@ Item {
                     else if (fy < 0.22) { type = "insert"; tIndex = i; hlIndex = i; hlMode = "insertL"; }
                     else if (fy > 0.78) { type = "insert"; tIndex = i + 1; hlIndex = i; hlMode = "insertR"; }
                     else {
-                        var tgtIds = root.zoneLayout[i];
+                        var tgtIds = root.zoneLayout[root.dispToDataIdx(i)];
                         if (tgtIds && tgtIds.length >= 2) {
                             type = "insertIn"; tIndex = i; hlIndex = i; hlMode = "insertIn";
                             mIdx = root.memberInsertIndex(s, wy, true);
@@ -1168,6 +1196,9 @@ Item {
             if (zone === "stow") { sHlIndex = shl[0]; sHlMode = shl[1]; }
             else { hlIndex = shl[0]; hlMode = shl[1]; }
         }
+        // 落位下标统一成数据域（同横向 groupDragMoved；高亮下标仍是显示域，不动）
+        if (zone === "bar" && type !== "none")
+            tIndex = root.dispToDataIdx(tIndex);
         root.groupTargetType = type;
         root.groupTargetIndex = tIndex;
         root.groupTargetZone = zone;
@@ -1391,6 +1422,12 @@ Item {
             root.finishDragEnd();
             return;
         }
+        // clock 自身拖拽守卫：时钟固定居中、不进栏槽位；拖到栏区一律取消，
+        // 只放行“从抽屉拖回栏独立成槽”（插回 ["clock"] 槽，callLater 再接回居中容器）
+        if (pid === "clock" && toZone === "bar" && !(type === "insert" && fromZone === "stow")) {
+            root.finishDragEnd();
+            return;
+        }
         // 兜底：merge/insertIn 目标若是 tray 单槽，改成插到 tray 之后（Moved 已拦截，这里防漏）
         if (toZone === "bar" && (type === "merge" || type === "insertIn") && t >= 0 && t < root.zoneLayout.length) {
             var ts = root.zoneLayout[t];
@@ -1400,10 +1437,9 @@ Item {
             }
         }
         // 兜底：merge/insertIn 目标若是含 clock 的槽，改成插到该槽之后——
-        // 含 clock 的槽在横向模型里没有 delegate，合进去的成员无 holder、
-        // 自愈找不到、永久滞留仓库（bell 丢的根因，2026-12-04）；竖条时
-        // clock 是正常槽成员（pillZoneV 领养），此守卫只在横向生效
-        if (!root.vertical && toZone === "bar" && (type === "merge" || type === "insertIn") && t >= 0 && t < root.zoneLayout.length) {
+        // 含 clock 的槽在两个方向的模型里都没有 delegate（时钟固定居中），
+        // 合进去的成员无 holder、自愈找不到、永久滞留仓库（bell 丢的根因，2026-12-04）
+        if (toZone === "bar" && (type === "merge" || type === "insertIn") && t >= 0 && t < root.zoneLayout.length) {
             var cs = root.zoneLayout[t];
             if (cs.indexOf("clock") >= 0) {
                 type = "insert";
@@ -1484,6 +1520,10 @@ Item {
         // holder（healOrphans），再检仍失败的才打 orphan 留证
         Qt.callLater(function() {
             root.healOrphans();
+            // 时钟从抽屉拖回栏：["clock"] 槽在两个方向的模型里都没有 delegate，
+            // 自愈送不回去，在这里接回居中容器，否则拖回的时钟会 orphan
+            if (pid === "clock" && fromZone === "stow" && toZone === "bar")
+                root.applyClockCenter();
             for (var oid in root.pillMap) {
                 var op = root.pillMap[oid];
                 if (op && op.parent === pillWarehouse)
@@ -1877,9 +1917,8 @@ Item {
                 t = t + 1;
             }
         }
-        // 兜底：merge/insertIn 目标若是含 clock 的槽，改成插到该槽之后（同 pillDragEnd；
-        // 竖条时 clock 是正常槽成员，此守卫只在横向生效）
-        if (!root.vertical && toZone === "bar" && (type === "merge" || type === "insertIn") && t >= 0 && t < root.zoneLayout.length) {
+        // 兜底：merge/insertIn 目标若是含 clock 的槽，改成插到该槽之后（同 pillDragEnd）
+        if (toZone === "bar" && (type === "merge" || type === "insertIn") && t >= 0 && t < root.zoneLayout.length) {
             var cs = root.zoneLayout[t];
             if (cs.indexOf("clock") >= 0) {
                 type = "insert";
@@ -3145,7 +3184,7 @@ Item {
             delegate: slotDelegate
         }
     }
-    // 竖条胶囊区：与横向同模型、双 Repeater 切模型（只一个有 delegate，
+    // 竖条胶囊区：与横向同理滤掉时钟（vZoneLayout）、双 Repeater 切模型（只一个有 delegate，
     // 切换时旧 delegate 销毁送仓库、新 delegate 领养，与既有重建路径一致）
     Column {
         id: pillZoneV
@@ -3153,7 +3192,7 @@ Item {
         visible: false
         Layout.alignment: Qt.AlignHCenter
         Repeater {
-            model: root.zoneReady && root.vertical ? root.zoneLayout : []
+            model: root.zoneReady && root.vertical ? root.vZoneLayout : []
             delegate: slotDelegate
         }
     }
