@@ -802,15 +802,28 @@ Item {
 
     // ---- 四象限色卡：huehub quadrant-palette 取当前壁纸四个区各 16 色
     // （每区当一张独立图取色），按左上/右上/左下/右下排成 2×2 四张卡，
-    // 每张卡内两排色带放该象限挑出的主色。无文字、无 hex、不可点。
+    // 每张卡内两排色带放该象限挑出的主色。点一张卡就把该象限的 16 色板
+    // 写进 selected-palette.json 当选定色板，再跑 theme-sync.sh 切过去。
     Item {
         id: palList
         property var quadPalettes: []
+        property string selectedQuad: ""
+        function modeFlag() { return root.isNight ? "--dark" : "--light"; }
+        function modeName() { return root.isNight ? "dark" : "light"; }
         function refresh() {
             if (palProc.running) return;
             if (wallList.current === "") return;
-            palProc.command = ["bash", "-c", "\"$HOME\"/.local/bin/huehub quadrant-palette --wallpaper '" + wallList.current.replace(/'/g, "'\\''") + "'"];
+            palProc.command = ["bash", "-c", "\"$HOME\"/.local/bin/huehub quadrant-palette --wallpaper '" + wallList.current.replace(/'/g, "'\\''") + "' " + modeFlag()];
             palProc.running = true;
+            if (!palSelProc.running) palSelProc.running = true;
+        }
+        function applyQuad(quad) {
+            if (wallList.current === "") return;
+            var wall = wallList.current.replace(/'/g, "'\\''");
+            var mode = modeName();
+            palApplyProc.command = ["bash", "-c", "WALL='" + wall + "'; ENG=$(cat ~/.config/by-mgr/theme-engine 2>/dev/null || echo hellwal); \"$HOME\"/.local/bin/huehub quadrant-palette --wallpaper \"$WALL\" " + (root.isNight ? "--dark" : "--light") + " | jq '.\"" + quad + "\"' > ~/.cache/by-mgr/selected-palette.json && printf '%s' \"$ENG|" + mode + "\" > ~/.config/by-mgr/selected-variant && printf dynamic > ~/.config/by-mgr/palette-mode && bash ~/.config/niri/scripts/theme-sync.sh \"$WALL\""];
+            palApplyProc.running = true;
+            palList.selectedQuad = quad;
         }
         Process {
             id: palProc
@@ -824,15 +837,37 @@ Item {
                         for (var qi = 0; qi < order.length; qi++) {
                             var q = j[order[qi]];
                             if (!q || !q.colors) return;
-                            var dots = [q.background || "#000000"];
+                            var dots = [(q.special && q.special.background) || "#000000"];
                             for (var ci = 0; ci <= 14; ci++)
                                 dots.push(q.colors["color" + ci] || "#888888");
-                            out.push({ dots: dots });
+                            out.push({ quad: order[qi], dots: dots, bg: (q.special && q.special.background) || "" });
                         }
                         if (out.length === 4) palList.quadPalettes = out;
                     } catch (e) {}
                 }
             }
+        }
+        Process {
+            id: palSelProc
+            command: ["bash", "-c", "cat ~/.cache/by-mgr/selected-palette.json 2>/dev/null"]
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    try {
+                        var j = JSON.parse(String(text));
+                        var bg = j.background || "";
+                        for (var i = 0; i < palList.quadPalettes.length; i++) {
+                            if (bg !== "" && palList.quadPalettes[i].bg === bg) {
+                                palList.selectedQuad = palList.quadPalettes[i].quad;
+                                return;
+                            }
+                        }
+                    } catch (e) {}
+                }
+            }
+        }
+        Process {
+            id: palApplyProc
+            command: ["bash", "-c", "true"]
         }
     }
 
@@ -2133,6 +2168,8 @@ Item {
                                     required property var modelData
                                     width: (parent.width - 8) / 2; height: 116; radius: 16
                                     color: root.redditCard
+                                    border.width: palList.selectedQuad !== "" && palList.selectedQuad === modelData.quad ? 2 : 0
+                                    border.color: root.redditGold
                                     Column {
                                         anchors { fill: parent; margins: 12 }
                                         spacing: 8
@@ -2159,6 +2196,7 @@ Item {
                                             }
                                         }
                                     }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: palList.applyQuad(modelData.quad) }
                                 }
                             }
                         }
