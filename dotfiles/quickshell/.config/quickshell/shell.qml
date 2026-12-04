@@ -331,14 +331,34 @@ ShellRoot {
             // 栏底色（原窗口 color 的角色）：只盖栏带 46，z=3 在抽屉与阴影之上，
             // 抽屉滑动过程中栏区内的部分始终被它盖住（堆叠压盖关系）。
             // bottom 时栏带在窗下部（y=barBandY），其余与 top 同构。
-            Rectangle {
+            // 圆角与抽屉统一：屏边两角 0、自由边两角 18（top 上 0 下 18、bottom 下 0 上 18、
+            // left 左 0 右 18、right 右 0 左 18）；半径 18 取抽屉 32/22 之前用的值。
+            Shape {
+                id: barBgShape
                 x: barWin.barVertical ? barWin.barBandX : 0
                 y: barWin.barVertical ? 0 : barWin.barBandY
                 width: barWin.barVertical ? Comp.UiState.barBgW : parent.width
                 height: barWin.barVertical ? parent.height : 46
                 z: 3
-                // 搬家浮起提示：本屏搬家或已长按抓住时底色微亮（与 scale 1.03 同款触发）
-                color: ((Comp.UiState.moveActive && Comp.UiState.moveScreen === modelData.name) || bgMouse.grabbed) ? Qt.lighter(barTheme.bg, 1.08) : barTheme.bg
+                // 屏边 0、自由边 18
+                property real rTL: barWin.barVertical ? (barWin.barLeft ? 0 : 18) : (barWin.barBottom ? 18 : 0)
+                property real rTR: barWin.barVertical ? (barWin.barLeft ? 18 : 0) : (barWin.barBottom ? 18 : 0)
+                property real rBR: barWin.barVertical ? (barWin.barLeft ? 18 : 0) : (barWin.barBottom ? 0 : 18)
+                property real rBL: barWin.barVertical ? (barWin.barLeft ? 0 : 18) : (barWin.barBottom ? 0 : 18)
+                ShapePath {
+                    strokeWidth: 0
+                    // 搬家浮起提示：本屏搬家或已长按抓住时底色微亮（与 scale 1.03 同款触发）
+                    fillColor: ((Comp.UiState.moveActive && Comp.UiState.moveScreen === modelData.name) || bgMouse.grabbed) ? Qt.lighter(barTheme.bg, 1.08) : barTheme.bg
+                    startX: barBgShape.rTL; startY: 0
+                    PathLine { x: barBgShape.width - barBgShape.rTR; y: 0 }
+                    PathArc { x: barBgShape.width; y: barBgShape.rTR; radiusX: barBgShape.rTR; radiusY: barBgShape.rTR; direction: PathArc.Clockwise }
+                    PathLine { x: barBgShape.width; y: barBgShape.height - barBgShape.rBR }
+                    PathArc { x: barBgShape.width - barBgShape.rBR; y: barBgShape.height; radiusX: barBgShape.rBR; radiusY: barBgShape.rBR; direction: PathArc.Clockwise }
+                    PathLine { x: barBgShape.rBL; y: barBgShape.height }
+                    PathArc { x: 0; y: barBgShape.height - barBgShape.rBL; radiusX: barBgShape.rBL; radiusY: barBgShape.rBL; direction: PathArc.Clockwise }
+                    PathLine { x: 0; y: barBgShape.rTL }
+                    PathArc { x: barBgShape.rTL; y: 0; radiusX: barBgShape.rTL; radiusY: barBgShape.rTL; direction: PathArc.Clockwise }
+                }
             }
 
             // 顶栏投在抽屉上的阴影：固定在栏带朝抽屉的那边、高 20，黑色三档
@@ -409,17 +429,17 @@ ShellRoot {
                 visible: barWin.drawerVisible
                 z: 1
 
-                // 抽屉条带圆角跟控制中心统一：贴栏边 32、自由边 22，四方向都跟栏走；
-                // 横向 Shape、竖条 Shape，交界处 1px 分割线（横向）
+                // 抽屉条带圆角与顶栏统一：贴栏边 0（直角）、自由边 18，四方向都跟栏走；
+                // 横向 Shape、竖条 Shape，交界处 1px 分割线（横向全宽、竖向在贴栏边）
                 Shape {
                     id: stowShapeV
                     anchors.fill: parent
                     visible: barWin.barVertical
-                    // 贴栏边 32、自由边 22：左栏贴左边、右栏贴右边
-                    property real rTL: barWin.barLeft ? 32 : 22
-                    property real rTR: barWin.barLeft ? 22 : 32
-                    property real rBR: barWin.barLeft ? 22 : 32
-                    property real rBL: barWin.barLeft ? 32 : 22
+                    // 贴栏边 0、自由边 18：左栏贴左边、右栏贴右边
+                    property real rTL: barWin.barLeft ? 0 : 18
+                    property real rTR: barWin.barLeft ? 18 : 0
+                    property real rBR: barWin.barLeft ? 18 : 0
+                    property real rBL: barWin.barLeft ? 0 : 18
                     ShapePath {
                         strokeWidth: 0
                         fillColor: barTheme.bg
@@ -438,11 +458,11 @@ ShellRoot {
                     id: stowShape
                     anchors.fill: parent
                     visible: !barWin.barVertical
-                    // 贴栏边 32、自由边 22：顶栏贴上边、底栏贴下边
-                    property real rTL: barWin.barBottom ? 22 : 32
-                    property real rTR: barWin.barBottom ? 22 : 32
-                    property real rBR: barWin.barBottom ? 32 : 22
-                    property real rBL: barWin.barBottom ? 32 : 22
+                    // 贴栏边 0、自由边 18：顶栏贴上边、底栏贴下边
+                    property real rTL: barWin.barBottom ? 18 : 0
+                    property real rTR: barWin.barBottom ? 18 : 0
+                    property real rBR: barWin.barBottom ? 0 : 18
+                    property real rBL: barWin.barBottom ? 0 : 18
                     ShapePath {
                         strokeWidth: 0
                         fillColor: barTheme.bg
@@ -458,14 +478,23 @@ ShellRoot {
                     }
                 }
                 // bar 与抽屉之间的分割细线：只在横向显示，位于与栏交界的那边
-                // 顶栏时在顶边、底栏时在底边；两端按贴栏边的 32 圆角内缩
+                // 顶栏时在顶边、底栏时在底边；贴栏边是直角、线走全宽
                 Rectangle {
-                    x: 32
-                    width: parent.width - 64
+                    x: 0
+                    width: parent.width
                     height: 1
                     y: barWin.barBottom ? parent.height - 1 : 0
                     color: Qt.alpha(barTheme.fg, 0.3)
                     visible: !barWin.barVertical
+                }
+                // 竖向分割细线：只在竖条显示，位于与栏交界的那边
+                // 左栏时在左边、右栏时在右边，全高
+                Rectangle {
+                    x: barWin.barLeft ? 0 : parent.width - 1
+                    width: 1
+                    height: parent.height
+                    color: Qt.alpha(barTheme.fg, 0.3)
+                    visible: barWin.barVertical
                 }
                 Row {
                     id: stowRow
