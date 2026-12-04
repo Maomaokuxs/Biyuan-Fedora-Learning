@@ -2114,19 +2114,20 @@ Item {
                             font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditMuted
                             wrapMode: Text.WordWrap
                         }
-                        // 四象限均色（一张色卡里四个颜色：左上/右上/左下/右下，纯展示）
+                        // 四象限均色：一张色卡，四个颜色直接铺满卡内 2×2（左上/右上/左下/右下），
+                        // 色块之间无缝，外层圆角由 clip 裁出来，纯展示。
                         Rectangle {
                             width: parent.width; height: 240; radius: 16
                             color: root.redditCard
+                            clip: true
                             Grid {
-                                anchors { fill: parent; margins: 12 }
+                                anchors.fill: parent
                                 columns: 2; rows: 2
-                                columnSpacing: 8; rowSpacing: 8
                                 Repeater {
                                     model: palList.quadColors
                                     Rectangle {
                                         required property var modelData
-                                        width: (parent.width - 8) / 2; height: (parent.height - 8) / 2; radius: 6; color: modelData
+                                        width: parent.width / 2; height: parent.height / 2; color: modelData
                                     }
                                 }
                             }
