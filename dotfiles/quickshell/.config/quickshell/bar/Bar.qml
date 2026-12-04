@@ -2881,7 +2881,7 @@ Item {
             pillId: "clock"
             dragEnabled: true
             normalBg: theme.hiBg; normalFg: theme.fg; bold: true
-            pillText: Qt.formatDateTime(clockDate, "MMM d hh:mm AP") // Reddit 顶栏样式：月日 + 时间 + 上下午
+            pillText: Qt.formatDateTime(clockDate, "M月d日 HH:mm") // 中文习惯：月日 + 24小时制
             property var clockDate: new Date()
             Timer { interval: 1000; running: !clockPill.frozen; repeat: true; onTriggered: clockPill.clockDate = new Date() }
             onLeftClicked: Comp.UiState.toggleCC(root.screenName) // 点时间弹出控制中心
