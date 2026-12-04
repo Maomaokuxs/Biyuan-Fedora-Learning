@@ -8,6 +8,8 @@ Item {
     property real value01: 0
     property var theme
     property bool vertical: false
+    property bool showKnob: true
+    property real trackHeight: 6
 
     signal moved(real ratio)
     signal released(real ratio)
@@ -19,7 +21,7 @@ Item {
         id: track
         anchors.centerIn: parent
         width: root.vertical ? 16 : parent.width
-        height: root.vertical ? parent.height - 24 : 6
+        height: root.vertical ? parent.height - 24 : root.trackHeight
         radius: root.vertical ? 8 : 3
         color: root.theme.muted
         opacity: 0.5
@@ -34,6 +36,7 @@ Item {
             Behavior on height { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
         }
         Rectangle {
+            visible: root.showKnob
             x: root.vertical ? (parent.width - 24) / 2 : parent.width * Math.max(0, Math.min(1, root.value01)) - 7
             y: root.vertical ? parent.height * (1 - Math.max(0, Math.min(1, root.value01))) - 12 : (parent.height - 14) / 2
             width: root.vertical ? 24 : 14; height: root.vertical ? 24 : 14; radius: root.vertical ? 12 : 7
