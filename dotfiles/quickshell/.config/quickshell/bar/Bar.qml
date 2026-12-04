@@ -2920,7 +2920,8 @@ Item {
             pillId: "clock"
             dragEnabled: true
             normalBg: theme.hiBg; normalFg: theme.fg; bold: true
-            pillText: Qt.formatDateTime(clockDate, "M月d日 HH:mm") // 中文习惯：月日 + 24小时制
+            // 竖栏两行（V3 mock）：上行时间、下行日期；横向仍单行「M月d日 HH:mm」
+            pillText: root.vertical ? Qt.formatDateTime(clockDate, "HH:mm\nM月d日") : Qt.formatDateTime(clockDate, "M月d日 HH:mm") // 中文习惯：月日 + 24小时制
             property var clockDate: new Date()
             Timer { interval: 1000; running: !clockPill.frozen; repeat: true; onTriggered: clockPill.clockDate = new Date() }
             onLeftClicked: Comp.UiState.toggleCC(root.screenName) // 点时间弹出控制中心

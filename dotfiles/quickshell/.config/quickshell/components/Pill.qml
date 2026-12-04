@@ -305,7 +305,8 @@ Rectangle {
         Text {
             id: vIconText
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: text !== ""
+            // 时钟竖栏两行（V3 mock）不要图标行，只留两行文字；抽屉里仍要图标+中文名
+            visible: text !== "" && !(root.pillId === "clock" && !root.drawerMode)
             text: root.vIcon
             font.family: root.fontFamily
             font.pixelSize: root.iconSize
@@ -319,7 +320,8 @@ Rectangle {
             width: UiState.tileW - 2
             text: root.vValue
             font.family: root.fontFamily
-            font.pixelSize: 10 * UiState.uiScale
+            // 时钟竖栏两行名义 8px：35px 胶囊里「12月4日」10px 塞不下（mock 实测），抽屉里仍 10px
+            font.pixelSize: (root.pillId === "clock" && !root.drawerMode ? 8 : 10) * UiState.uiScale
             font.bold: root.bold
             color: root.bare ? root.bareFg : (mouse.containsMouse ? root.normalBg : root.normalFg)
             horizontalAlignment: Text.AlignHCenter
