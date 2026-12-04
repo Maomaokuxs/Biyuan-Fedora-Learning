@@ -669,13 +669,44 @@ Item {
         }
     }
 
+    // ---- 取色器切换后端：读/写 ~/.config/by-mgr/theme-engine 与
+    // ~/.config/huehub/config.toml 的 engine 项（默认 hellwal），切完
+    // 对当前壁纸重跑 theme-sync.sh 让新取色器生效。
+    Item {
+        id: engineSel
+        property string current: "hellwal"
+        function detect() { engineProc.running = true; }
+        function select(id) {
+            if (id !== "wallust" && id !== "hellwal") return;
+            if (id === engineSel.current) return;
+            engineSel.current = id;
+            var wall = wallList.current.replace(/'/g, "'\\''");
+            engineApplyProc.command = ["bash", "-c", "bash " + Quickshell.shellDir + "/scripts/engine-switch.sh '" + id + "' '" + wall + "'"];
+            engineApplyProc.running = true;
+        }
+        Component.onCompleted: engineSel.detect()
+        Process {
+            id: engineProc
+            command: ["bash", "-c", "cat ~/.config/by-mgr/theme-engine 2>/dev/null"]
+            stdout: StdioCollector {
+                onStreamFinished: {
+                    var t = String(text).trim();
+                    engineSel.current = (t === "wallust" || t === "hellwal") ? t : "hellwal";
+                }
+            }
+        }
+        Process {
+            id: engineApplyProc
+            command: ["bash", "-c", "true"]
+        }
+    }
+
     // ---- 壁纸页后端：壁纸列表复用 wallthumbs.sh，动态取色开关接
     // theme-sync.sh 的 palette-mode 契约（~/.config/by-mgr/palette-mode：
     // dynamic/default，缺省 dynamic；默认色板
     // ~/.config/by-mgr/default-palette.json；选中的变体
-    // ~/.cache/by-mgr/selected-palette.json），多配色列表直接调
-    // huehub palette --json（wallust/hellwal × 深/浅共 4 套）。
-    // 注意：这套只影响 KDE/GTK，kitty/顶栏/fcitx5 仍走脚本自己的 wallust 色板。
+    // ~/.cache/by-mgr/selected-palette.json）。四象限均色（palList）直接调
+    // huehub quadrant 取四个区的均色，按左上/右上/左下/右下排成 2×2 展示。
     Item {
         id: wallList
         property var files: []
@@ -768,105 +799,31 @@ Item {
             command: ["bash", "-c", "true"]
         }
     }
+
+    // ---- 四象限均色：huehub quadrant 取当前壁纸四个区的均色
+    // （top_left/top_right/bottom_left/bottom_right），按左上/右上/
+    // 左下/右下排成 2×2 纯展示。无文字、无 hex、不可点。
     Item {
         id: palList
-        property var variants: []
-        property string status: ""
-        property string selectedRaw: ""
+        property var quadColors: []
         function refresh() {
             if (palProc.running) return;
-            if (wallList.current === "") { palList.status = "先选一张壁纸"; return; }
-            // 先用当前主题色把布局铺满（瞬间），再在后台生成四套变体缓存。
-            // 不清空已有变体，避免布局闪空。
-            if (palList.variants.length === 0 && !palCurProc.running) palCurProc.running = true;
-            palList.status = "";
-            palProc.command = ["bash", "-c", "bash " + Quickshell.shellDir + "/scripts/palette-variants.sh '" + wallList.current.replace(/'/g, "'\\''") + "'"];
+            if (wallList.current === "") return;
+            palProc.command = ["bash", "-c", "\"$HOME\"/.local/bin/huehub quadrant --wallpaper '" + wallList.current.replace(/'/g, "'\\''") + "'"];
             palProc.running = true;
         }
-        function readSelected() { if (!palSelProc.running) palSelProc.running = true; }
-        function applyVariant(v) {
-            if (!v || !v.raw || wallList.current === "") return;
-            var wall = wallList.current.replace(/'/g, "'\\''");
-            palApplyProc.command = ["bash", "-c", "WALL='" + wall + "'; \"$HOME\"/.local/bin/huehub palette --json --" + v.mode + " --engine " + v.engine + " --wallpaper \"$WALL\" > ~/.cache/by-mgr/selected-palette.json && printf '%s' '" + v.engine + "|" + v.mode + "' > ~/.config/by-mgr/selected-variant && printf dynamic > ~/.config/by-mgr/palette-mode && bash ~/.config/niri/scripts/theme-sync.sh \"$WALL\""];
-            palApplyProc.running = true;
-            dynColor.on = true;
-            dynColor.mode = "dynamic";
-            palList.selectedRaw = v.raw;
-            palList.status = "已选 " + v.name + "，正在应用到 KDE/GTK…";
-            palClearTimer.restart();
-            dynConfirmTimer.restart();
-        }
-        Timer { id: palClearTimer; interval: 6000; onTriggered: palList.status = ""; }
         Process {
             id: palProc
             command: ["bash", "-c", "true"]
             stdout: StdioCollector {
                 onStreamFinished: {
-                    var out = [];
-                    var lines = String(text).split("\n");
-                    for (var i = 0; i < lines.length; i++) {
-                        var ln = lines[i];
-                        var b1 = ln.indexOf("|");
-                        if (b1 < 0) continue;
-                        var b2 = ln.indexOf("|", b1 + 1);
-                        if (b2 < 0) continue;
-                        try {
-                            var j = JSON.parse(ln.slice(b2 + 1));
-                            var c = j.colors || {};
-                            var s = j.special || {};
-                            out.push({ name: ln.slice(0, b1) + " · " + (ln.slice(b1 + 1, b2) === "dark" ? "深色" : "浅色"),
-                                       engine: ln.slice(0, b1), mode: ln.slice(b1 + 1, b2),
-                                       bg: s.background || "#000000", fg: s.foreground || "#ffffff",
-                                       dots: [s.background || "#000000", c.color0 || "#888888", c.color1 || "#888888", c.color2 || "#888888", c.color3 || "#888888", c.color4 || "#888888", c.color5 || "#888888", c.color6 || "#888888"],
-                                       raw: ln.slice(b2 + 1) });
-                        } catch (e) {}
-                    }
-                    palList.variants = out;
-                    palList.status = out.length === 0 ? "取色失败" : "";
+                    try {
+                        var j = JSON.parse(String(text));
+                        var c = [j.top_left, j.top_right, j.bottom_left, j.bottom_right];
+                        if (c.every(function(x) { return typeof x === "string" && x !== ""; }))
+                            palList.quadColors = c;
+                    } catch (e) {}
                 }
-            }
-        }
-        // 当前主题色板（huehub apply 每次换主题都重写），读它只要十几毫秒。
-        // 只在变体列表还是空的时候用来先把 4 张卡铺满颜色；真变体到了就替换它。
-        Process {
-            id: palCurProc
-            command: ["bash", "-c", "cat ~/.cache/by-mgr/hellwal/global-palette.env 2>/dev/null"]
-            stdout: StdioCollector {
-                onStreamFinished: {
-                    var m = {};
-                    var lines = String(text).split("\n");
-                    for (var i = 0; i < lines.length; i++) {
-                        var ln = lines[i].trim();
-                        var eq = ln.indexOf("=");
-                        if (eq < 0) continue;
-                        var k = ln.slice(0, eq).trim();
-                        var v = ln.slice(eq + 1).trim().replace(/^"|"$/g, "");
-                        if (k && v) m[k] = v;
-                    }
-                    var bg = m.BG || "#000000";
-                    var fg = m.FG || "#ffffff";
-                    var dots = [bg, m.COLOR0 || "#888888", m.COLOR1 || "#888888", m.COLOR2 || "#888888", m.COLOR3 || "#888888", m.COLOR4 || "#888888", m.COLOR5 || "#888888", m.COLOR6 || "#888888"];
-                    // 真变体可能已经先到了（缓存热的时候），别把真颜色盖回去。
-                    if (palList.variants.length !== 0) return;
-                    palList.variants = [
-                        { name: "wallust · 深色", engine: "wallust", mode: "dark", bg: bg, fg: fg, dots: dots, raw: "" },
-                        { name: "wallust · 浅色", engine: "wallust", mode: "light", bg: bg, fg: fg, dots: dots, raw: "" },
-                        { name: "hellwal · 深色", engine: "hellwal", mode: "dark", bg: bg, fg: fg, dots: dots, raw: "" },
-                        { name: "hellwal · 浅色", engine: "hellwal", mode: "light", bg: bg, fg: fg, dots: dots, raw: "" }
-                    ];
-                    palList.status = "";
-                }
-            }
-        }
-        Process {
-            id: palApplyProc
-            command: ["bash", "-c", "true"]
-        }
-        Process {
-            id: palSelProc
-            command: ["bash", "-c", "cat ~/.cache/by-mgr/selected-palette.json 2>/dev/null"]
-            stdout: StdioCollector {
-                onStreamFinished: { palList.selectedRaw = String(text).trim(); }
             }
         }
     }
@@ -1968,6 +1925,7 @@ Item {
                     anchors { left: parent.left; right: parent.right; top: parent.top }
                     spacing: 14
                     visible: root.currentPage === 5
+                    onVisibleChanged: if (visible) engineSel.detect()
                     Rectangle {
                         width: parent.width; height: 64; radius: 16
                         color: root.redditCard
@@ -1988,6 +1946,30 @@ Item {
                                     border.color: barDetect.current === modelData ? "transparent" : root.redditBorder
                                     Text { anchors.centerIn: parent; text: parent.modelData; font.family: root.theme.fontFamily; font.pixelSize: 12; color: barDetect.current === parent.modelData ? root.redditBg : root.redditFg }
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: barDetect.launch(parent.modelData) }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: parent.width; height: 64; radius: 16
+                        color: root.redditCard
+                        Row {
+                            anchors { fill: parent; leftMargin: 14; rightMargin: 12 }
+                            spacing: 8
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: "取色器"; font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: root.redditFg }
+                            Text { anchors.verticalCenter: parent.verticalCenter; text: engineSel.current === "" ? "当前：…" : "当前：" + engineSel.current; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                            Item { width: 1; height: 1 }
+                            Repeater {
+                                model: ["wallust", "hellwal"]
+                                Rectangle {
+                                    required property string modelData
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 72; height: 32; radius: 9
+                                    color: engineSel.current === modelData ? root.redditGold : "transparent"
+                                    border.width: 1
+                                    border.color: engineSel.current === modelData ? "transparent" : root.redditBorder
+                                    Text { anchors.centerIn: parent; text: parent.modelData; font.family: root.theme.fontFamily; font.pixelSize: 12; color: engineSel.current === parent.modelData ? root.redditBg : root.redditFg }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: engineSel.select(parent.modelData) }
                                 }
                             }
                         }
@@ -2059,7 +2041,7 @@ Item {
                     anchors { left: parent.left; right: parent.right; top: parent.top }
                     height: pageHost.height
                     visible: root.currentPage === 6
-                    onVisibleChanged: if (visible) { wallList.refresh(); dynColor.refresh(); palList.refresh(); palList.readSelected(); }
+                    onVisibleChanged: if (visible) { wallList.refresh(); dynColor.refresh(); palList.refresh(); }
                     contentWidth: width
                     contentHeight: wallCol.height
                     clip: true
@@ -2132,87 +2114,20 @@ Item {
                             font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditMuted
                             wrapMode: Text.WordWrap
                         }
-                        // 多配色卡片（huehub 现取，点一张卡就切；两列矩形）
-                        Row {
-                            width: parent.width
-                            spacing: 8
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "取色方案"
-                                font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: root.redditFg
-                            }
-                            Item { width: 1; height: 1 }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "huehub 取色"
-                                font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditMuted
-                            }
-                        }
-                        Text {
-                            visible: palList.status !== ""
-                            width: parent.width
-                            text: palList.status
-                            font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditMuted
-                        }
-                        Flow {
-                            width: parent.width
-                            spacing: 8
-                            Repeater {
-                                model: palList.variants
-                                Rectangle {
-                                    required property var modelData
-                                    width: (parent.width - 8) / 2; height: 116; radius: 16
-                                    color: root.redditCard
-                                    border.width: palList.selectedRaw !== "" && palList.selectedRaw === modelData.raw ? 2 : 0
-                                    border.color: root.redditGold
-                                    Column {
-                                        anchors { fill: parent; margins: 12 }
-                                        spacing: 8
-                                        Item {
-                                            width: parent.width; height: 20
-                                            Text {
-                                                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                                                width: parent.width - 70
-                                                text: modelData.name
-                                                font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: root.redditFg
-                                                elide: Text.ElideRight
-                                            }
-                                            Text {
-                                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                                text: modelData.engine
-                                                font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditMuted
-                                            }
-                                        }
-                                        Row {
-                                            id: bandRow
-                                            width: parent.width
-                                            spacing: 4
-                                            property int n: modelData.dots.length
-                                            Repeater {
-                                                model: modelData.dots
-                                                Rectangle {
-                                                    required property var modelData
-                                                    width: (bandRow.width - bandRow.spacing * (bandRow.n - 1)) / bandRow.n
-                                                    height: 36; radius: 6; color: modelData
-                                                }
-                                            }
-                                        }
-                                        Item {
-                                            width: parent.width; height: 18
-                                            Text {
-                                                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                                                text: modelData.bg
-                                                font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditMuted
-                                            }
-                                            Text {
-                                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                                visible: palList.selectedRaw !== "" && palList.selectedRaw === modelData.raw
-                                                text: "已选"
-                                                font.family: root.theme.fontFamily; font.pixelSize: 12; font.bold: true; color: root.redditGold
-                                            }
-                                        }
+                        // 四象限均色（一张色卡里四个颜色：左上/右上/左下/右下，纯展示）
+                        Rectangle {
+                            width: parent.width; height: 240; radius: 16
+                            color: root.redditCard
+                            Grid {
+                                anchors { fill: parent; margins: 12 }
+                                columns: 2; rows: 2
+                                columnSpacing: 8; rowSpacing: 8
+                                Repeater {
+                                    model: palList.quadColors
+                                    Rectangle {
+                                        required property var modelData
+                                        width: (parent.width - 8) / 2; height: (parent.height - 8) / 2; radius: 6; color: modelData
                                     }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: palList.applyVariant(modelData) }
                                 }
                             }
                         }
