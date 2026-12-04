@@ -77,8 +77,9 @@ QtObject {
     // anchor: anchorMap 的键；w: 卡片宽（居中即 锚点 - w/2）。
     // vw/vh: 竖条用卡片宽高（竖卡贴栏外侧、沿长轴对齐胶囊中心）。
     // 注意：读端必须直接下标（见 anchorMap 注释），禁止包 anchorFor 方法。
+    // （cc 条目已删：控制中心早已是固定 880×606 窗口、不走 popupGeom 锚点，
+    // ccAnchorX 全仓无 live 引用——2026-12-04 清理。）
     property var popupGeom: ({
-        cc: { anchor: "ccAnchorX", w: 460 },
         weather: { anchor: "weatherAnchorX", w: 372 },
         notif: { w: 420 }
     })
