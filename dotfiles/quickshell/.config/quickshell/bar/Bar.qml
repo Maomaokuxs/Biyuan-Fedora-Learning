@@ -2875,12 +2875,12 @@ Item {
             onDragMoved: (wx, wy) => root.pillDragMoved(wx, wy)
             onDragEnded: root.pillDragEnd()
         }
-        // 时钟：反色锚点
+        // 时钟：跟其他胶囊一样用 hiBg（比 accent 稍深），黑字；不再反色黑块
         Comp.Pill {
             id: clockPill
             pillId: "clock"
             dragEnabled: true
-            normalBg: theme.clockBg; normalFg: theme.clockFg; bold: true
+            normalBg: theme.hiBg; normalFg: theme.fg; bold: true
             pillText: Qt.formatDateTime(clockDate, "MMM d hh:mm AP") // Reddit 顶栏样式：月日 + 时间 + 上下午
             property var clockDate: new Date()
             Timer { interval: 1000; running: !clockPill.frozen; repeat: true; onTriggered: clockPill.clockDate = new Date() }
