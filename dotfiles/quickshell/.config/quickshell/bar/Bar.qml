@@ -2697,7 +2697,7 @@ Item {
             id: updatesPill
             pillId: "updates"
             dragEnabled: true
-            baseBg: theme.accent; baseFg: theme.fg; hiBg: theme.clockBg; hiFg: theme.clockFg
+            baseBg: theme.accent; baseFg: theme.fg; hiBg: theme.hiBg; hiFg: theme.fg
             execCmd: Comp.Exec.commonDir + "/check-updates.sh"
             pollInterval: 21600000
             clickLeft: "kitty --hold sh -c 'sudo dnf upgrade'"
@@ -2823,8 +2823,8 @@ Item {
             id: ppPill
             pillId: "pp"
             dragEnabled: true
-            normalFg: (Comp.BarState.ppC === "recording" || Comp.BarState.ppC === "kernel" || Comp.BarState.ppC === "many" || Comp.BarState.ppC === "inhibited") ? theme.clockFg : theme.fg
-            normalBg: (Comp.BarState.ppC === "recording" || Comp.BarState.ppC === "kernel" || Comp.BarState.ppC === "many" || Comp.BarState.ppC === "inhibited") ? theme.clockBg : theme.sysmonBg
+            normalFg: theme.fg
+            normalBg: (Comp.BarState.ppC === "recording" || Comp.BarState.ppC === "kernel" || Comp.BarState.ppC === "many" || Comp.BarState.ppC === "inhibited") ? theme.hiBg : theme.sysmonBg
             pillText: Comp.BarState.ppT
             clickLeft: Comp.Exec.commonDir + "/powerprofiles.sh toggle"
             onLeftClicked: Comp.BarState.refreshOne("pp", Comp.Exec.commonDir + "/powerprofiles.sh")
@@ -3104,8 +3104,8 @@ Item {
             id: inhibitPill
             pillId: "inhibit"
             dragEnabled: true
-            normalBg: (Comp.BarState.inhibitC === "recording" || Comp.BarState.inhibitC === "kernel" || Comp.BarState.inhibitC === "many" || Comp.BarState.inhibitC === "inhibited") ? theme.clockBg : theme.accent
-            normalFg: (Comp.BarState.inhibitC === "recording" || Comp.BarState.inhibitC === "kernel" || Comp.BarState.inhibitC === "many" || Comp.BarState.inhibitC === "inhibited") ? theme.clockFg : theme.fg
+            normalBg: (Comp.BarState.inhibitC === "recording" || Comp.BarState.inhibitC === "kernel" || Comp.BarState.inhibitC === "many" || Comp.BarState.inhibitC === "inhibited") ? theme.hiBg : theme.accent
+            normalFg: theme.fg
             pillText: Comp.BarState.inhibitT
             clickLeft: "bash " + Comp.Exec.commonDir + "/inhibit.sh toggle"
             onLeftClicked: Comp.BarState.refreshOne("inhibit", "bash " + Comp.Exec.scriptDir + "/inhibit.sh")

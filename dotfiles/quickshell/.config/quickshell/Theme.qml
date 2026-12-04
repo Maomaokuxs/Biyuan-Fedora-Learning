@@ -24,6 +24,9 @@ Item {
     property color deviceBg: Qt.lighter(root.muted, 1.15)
     property color mediaBg: Qt.tint(root.accent, Qt.alpha(root.muted, 0.5))
     property color clockBg: root.fg
+    // 高亮底：比 accent 稍深一档（跟壁纸走），不用 fg 当底、避免整块发黑；
+    // 高亮上的字用 fg（黑），字体保持黑色。
+    property color hiBg: Qt.darker(root.accent, 1.15)
     property color clockFg: root.bg
     property color frameBg: Qt.alpha(root.muted, 0.75)
 
