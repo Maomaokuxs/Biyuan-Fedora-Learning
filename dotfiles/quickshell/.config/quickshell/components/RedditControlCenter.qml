@@ -35,12 +35,13 @@ Item {
         return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) < 0.5;
     }
     property color redditBg: root.isNight ? "#0b0b0b" : "#ffffff"
-    property color redditCard: "#191919"
+    property color redditCard: root.isNight ? "#191919" : "#f2f2f2"
     property color redditGold: root.theme ? root.theme.accent : "#d8b45a"
     property color redditFg: root.isNight ? "#f0f0f0" : "#161616"
-    property color redditMuted: "#9a9a9a"
-    property color redditBorder: "#2c2c2c"
-    property color redditTrack: "#3a3a3a"
+    property color redditMuted: root.isNight ? "#9a9a9a" : "#6f6f6f"
+    property color redditBorder: root.isNight ? "#2c2c2c" : "#e2e2e2"
+    property color redditTrack: root.isNight ? "#3a3a3a" : "#dcdcdc"
+    property color redditInset: root.isNight ? "#101010" : "#ffffff"
 
     // ---- 时钟 ----
     property date now: new Date()
@@ -934,7 +935,7 @@ Item {
                         color: root.currentPage === 0 ? root.redditGold : "transparent"
                         Text {
                             anchors.centerIn: parent
-                            text: "\uf009"; font.family: root.theme.fontFamily; font.pixelSize: 20
+                            text: "\u{F0570}"; font.family: root.theme.fontFamily; font.pixelSize: 20
                             color: root.currentPage === 0 ? root.redditBg : root.redditFg
                         }
                         MouseArea { anchors.fill: parent; onClicked: root.currentPage = 0 }
@@ -945,7 +946,7 @@ Item {
                         color: root.currentPage === 1 ? root.redditGold : "transparent"
                         Text {
                             anchors.centerIn: parent
-                            text: "\uf1eb"; font.family: root.theme.fontFamily; font.pixelSize: 20
+                            text: "\u{F05A9}"; font.family: root.theme.fontFamily; font.pixelSize: 20
                             color: root.currentPage === 1 ? root.redditBg : root.redditFg
                         }
                         MouseArea { anchors.fill: parent; onClicked: root.currentPage = 1 }
@@ -956,7 +957,7 @@ Item {
                         color: root.currentPage === 2 ? root.redditGold : "transparent"
                         Text {
                             anchors.centerIn: parent
-                            text: "\uf028"; font.family: root.theme.fontFamily; font.pixelSize: 20
+                            text: "\u{F057E}"; font.family: root.theme.fontFamily; font.pixelSize: 20
                             color: root.currentPage === 2 ? root.redditBg : volSink.muted ? root.redditMuted : root.redditFg
                         }
                         MouseArea { anchors.fill: parent; onClicked: root.currentPage = 2 }
@@ -967,7 +968,7 @@ Item {
                         color: root.currentPage === 3 ? root.redditGold : "transparent"
                         Text {
                             anchors.centerIn: parent
-                            text: "\uf108"; font.family: root.theme.fontFamily; font.pixelSize: 20
+                            text: "\u{F0379}"; font.family: root.theme.fontFamily; font.pixelSize: 20
                             color: root.currentPage === 3 ? root.redditBg : root.redditFg
                         }
                         MouseArea { anchors.fill: parent; onClicked: root.currentPage = 3 }
@@ -978,7 +979,7 @@ Item {
                         color: root.currentPage === 4 ? root.redditGold : "transparent"
                         Text {
                             anchors.centerIn: parent
-                            text: "\uf0f3"; font.family: root.theme.fontFamily; font.pixelSize: 20
+                            text: "\u{F009A}"; font.family: root.theme.fontFamily; font.pixelSize: 20
                             color: root.currentPage === 4 ? root.redditBg : root.redditFg
                         }
                         MouseArea { anchors.fill: parent; onClicked: root.currentPage = 4 }
@@ -989,7 +990,7 @@ Item {
                         color: root.currentPage === 5 ? root.redditGold : "transparent"
                         Text {
                             anchors.centerIn: parent
-                            text: "\uf013"; font.family: root.theme.fontFamily; font.pixelSize: 20
+                            text: "\u{F0493}"; font.family: root.theme.fontFamily; font.pixelSize: 20
                             color: root.currentPage === 5 ? root.redditBg : root.redditFg
                         }
                         MouseArea { anchors.fill: parent; onClicked: root.currentPage = 5 }
@@ -1000,7 +1001,7 @@ Item {
                         color: root.currentPage === 6 ? root.redditGold : "transparent"
                         Text {
                             anchors.centerIn: parent
-                            text: "\uf03e"; font.family: root.theme.fontFamily; font.pixelSize: 20
+                            text: "\u{F02E9}"; font.family: root.theme.fontFamily; font.pixelSize: 20
                             color: root.currentPage === 6 ? root.redditBg : root.redditFg
                         }
                         MouseArea { anchors.fill: parent; onClicked: root.currentPage = 6 }
@@ -1011,7 +1012,7 @@ Item {
                         color: root.currentPage === 7 ? root.redditGold : "transparent"
                         Text {
                             anchors.centerIn: parent
-                            text: "\uf011"; font.family: root.theme.fontFamily; font.pixelSize: 20
+                            text: "\u{F0425}"; font.family: root.theme.fontFamily; font.pixelSize: 20
                             color: root.currentPage === 7 ? root.redditBg : root.redditFg
                         }
                         MouseArea { anchors.fill: parent; onClicked: root.currentPage = 7 }
@@ -1070,7 +1071,7 @@ Item {
                                     spacing: 10
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: volSink.muted ? "\uf6a9" : (volSink.vol <= 0 ? "\uf026" : volSink.vol < 0.6 ? "\uf027" : "\uf028")
+                                        text: volSink.muted ? "\u{F075F}" : (volSink.vol <= 0 ? "\u{F0581}" : volSink.vol < 0.6 ? "\u{F057F}" : "\u{F057E}")
                                         font.pixelSize: 22; font.family: root.theme.fontFamily; color: root.redditFg
                                     }
                                     Text {
@@ -1147,7 +1148,7 @@ Item {
                                 spacing: 10
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "\uf1eb"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                    text: "\u{F05A9}"; font.family: root.theme.fontFamily; font.pixelSize: 22
                                     color: toggles.wifiOn ? root.redditFg : root.redditMuted
                                 }
                                 Column {
@@ -1169,7 +1170,7 @@ Item {
                                 spacing: 10
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "\uf294"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                    text: "\u{F00AF}"; font.family: root.theme.fontFamily; font.pixelSize: 22
                                     color: toggles.btOn ? root.redditFg : root.redditMuted
                                 }
                                 Column {
@@ -1195,7 +1196,7 @@ Item {
                                 spacing: 10
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "\uf186"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                    text: "\u{F0594}"; font.family: root.theme.fontFamily; font.pixelSize: 22
                                     color: toggles.eyeOn ? root.redditFg : root.redditMuted
                                 }
                                 Column {
@@ -1217,7 +1218,7 @@ Item {
                                 spacing: 10
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "\uf06e"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                    text: "\u{F0208}"; font.family: root.theme.fontFamily; font.pixelSize: 22
                                     color: toggles.dndOn ? root.redditFg : root.redditMuted
                                 }
                                 Column {
@@ -1241,7 +1242,7 @@ Item {
                             Row {
                                 width: parent.width
                                 spacing: 8
-                                Text { text: "\uf0f3"; font.family: root.theme.fontFamily; font.pixelSize: 16; color: root.redditGold; anchors.verticalCenter: parent.verticalCenter }
+                                Text { text: "\u{F009A}"; font.family: root.theme.fontFamily; font.pixelSize: 16; color: root.redditGold; anchors.verticalCenter: parent.verticalCenter }
                                 Text {
                                     text: "Notifications"
                                     font.family: "Noto Serif"; font.pixelSize: 16; font.bold: true; color: root.redditFg
@@ -1277,7 +1278,7 @@ Item {
                                 Rectangle {
                                     required property var modelData
                                     width: parent.width; height: 36; radius: 12
-                                    color: "#101010"
+                                    color: root.redditInset
                                     Row {
                                         anchors { fill: parent; margins: 8 }
                                         spacing: 10
@@ -1388,7 +1389,7 @@ Item {
                                 spacing: 10
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "\uf1eb"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                    text: "\u{F05A9}"; font.family: root.theme.fontFamily; font.pixelSize: 22
                                     color: toggles.wifiOn ? root.redditFg : root.redditMuted
                                 }
                                 Column {
@@ -1417,7 +1418,7 @@ Item {
                                 spacing: 10
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "\uf294"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                    text: "\u{F00AF}"; font.family: root.theme.fontFamily; font.pixelSize: 22
                                     color: toggles.btOn ? root.redditFg : root.redditMuted
                                 }
                                 Column {
@@ -1496,7 +1497,7 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         spacing: 8
                                         Text { text: modelData.signal + "%"; font.family: root.theme.fontFamily; font.pixelSize: 12; color: root.redditMuted }
-                                        Text { visible: modelData.security !== ""; text: "\uf023"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditMuted }
+                                        Text { visible: modelData.security !== ""; text: "\u{F033E}"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditMuted }
                                         Text { visible: modelData.connected; text: "已连接"; font.family: root.theme.fontFamily; font.pixelSize: 12; font.bold: true; color: root.redditGold }
                                     }
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: wifiList.onRowClicked(modelData) }
@@ -1535,7 +1536,7 @@ Item {
                                     Text {
                                         anchors.left: parent.left; anchors.leftMargin: 14
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: "\uf294"; font.family: root.theme.fontFamily; font.pixelSize: 18
+                                        text: "\u{F00AF}"; font.family: root.theme.fontFamily; font.pixelSize: 18
                                         color: modelData.connected ? root.redditFg : root.redditMuted
                                     }
                                     Text {
@@ -1579,7 +1580,7 @@ Item {
                                 spacing: 8
                                 Rectangle {
                                     width: parent.width - 8 - 64 - 8 - 64; height: 36; radius: 9
-                                    color: "#101010"
+                                    color: root.redditInset
                                     border.width: 1; border.color: root.redditBorder
                                     Text {
                                         anchors.fill: parent
@@ -1634,7 +1635,7 @@ Item {
                                 spacing: 10
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: volSink.muted ? "\uf6a9" : (volSink.vol <= 0 ? "\uf026" : volSink.vol < 0.6 ? "\uf027" : "\uf028")
+                                    text: volSink.muted ? "\u{F075F}" : (volSink.vol <= 0 ? "\u{F0581}" : volSink.vol < 0.6 ? "\u{F057F}" : "\u{F057E}")
                                     font.pixelSize: 22; font.family: root.theme.fontFamily; color: root.redditFg
                                 }
                                 Text {
@@ -1787,7 +1788,7 @@ Item {
                             spacing: 10
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: "\uf186"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                text: "\u{F0594}"; font.family: root.theme.fontFamily; font.pixelSize: 22
                                 color: toggles.eyeOn ? root.redditFg : root.redditMuted
                             }
                             Column {
@@ -1855,7 +1856,7 @@ Item {
                             Row {
                                 width: parent.width
                                 spacing: 8
-                                Text { text: "\uf0f3"; font.family: root.theme.fontFamily; font.pixelSize: 16; color: root.redditGold; anchors.verticalCenter: parent.verticalCenter }
+                                Text { text: "\u{F009A}"; font.family: root.theme.fontFamily; font.pixelSize: 16; color: root.redditGold; anchors.verticalCenter: parent.verticalCenter }
                                 Text {
                                     text: "Notifications"
                                     font.family: "Noto Serif"; font.pixelSize: 16; font.bold: true; color: root.redditFg
@@ -1891,7 +1892,7 @@ Item {
                                 Rectangle {
                                     required property var modelData
                                     width: parent.width; height: 36; radius: 12
-                                    color: "#101010"
+                                    color: root.redditInset
                                     Row {
                                         anchors { fill: parent; margins: 8 }
                                         spacing: 10
@@ -1920,7 +1921,7 @@ Item {
                             spacing: 10
                             Text {
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: "\uf06e"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                text: "\u{F0208}"; font.family: root.theme.fontFamily; font.pixelSize: 22
                                 color: toggles.dndOn ? root.redditFg : root.redditMuted
                             }
                             Column {
@@ -2083,7 +2084,7 @@ Item {
                                 spacing: 10
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "\uf1fc"; font.family: root.theme.fontFamily; font.pixelSize: 22
+                                    text: "\u{F00E3}"; font.family: root.theme.fontFamily; font.pixelSize: 22
                                     color: dynColor.on ? root.redditGold : root.redditMuted
                                 }
                                 Column {
