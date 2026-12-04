@@ -125,6 +125,40 @@ Item {
         }
         return out;
     }
+    // 显示下标 ↔ zoneLayout 下标换算：横向模型 hZoneLayout 滤掉了含 clock 的槽，
+    // 显示下标与数据下标自时钟槽起差 1（bell 拖丢的根因，2026-12-04：显示槽 3 是
+    // bell，数据槽 3 却是 clock，命中/落位/自愈全按错了的下标走）；竖条模型就是
+    // zoneLayout，两域重合、换算恒等；抽屉无 clock、无需换算。
+    // dispToDataIdx：显示槽/缝下标 → 数据下标；末缝（d == 显示槽数）→ zoneLayout.length
+    // dataToDispIdx：数据槽下标 → 显示下标；含 clock 的槽无显示位 → -1
+    function dispToDataIdx(d) {
+        if (root.vertical || d < 0) return d;
+        var seen = -1;
+        for (var i = 0; i < root.zoneLayout.length; i++) {
+            var g = root.zoneLayout[i];
+            var hasClock = false;
+            for (var j = 0; j < g.length; j++) if (g[j] === "clock") { hasClock = true; break; }
+            if (hasClock) continue;
+            seen++;
+            if (seen === d) return i;
+        }
+        return root.zoneLayout.length;
+    }
+    function dataToDispIdx(z) {
+        if (root.vertical || z < 0) return z;
+        var d = -1;
+        for (var i = 0; i < z && i < root.zoneLayout.length; i++) {
+            var g = root.zoneLayout[i];
+            var hasClock = false;
+            for (var j = 0; j < g.length; j++) if (g[j] === "clock") { hasClock = true; break; }
+            if (!hasClock) d++;
+        }
+        if (z < root.zoneLayout.length) {
+            var gz = root.zoneLayout[z];
+            for (var k = 0; k < gz.length; k++) if (gz[k] === "clock") return -1;
+        }
+        return d;
+    }
     property bool zoneReady: false
 
     // 拖拽命中带区（窗口坐标）：top 与 bottom 镜像——bottom 时栏带在窗下部
@@ -694,7 +728,9 @@ Item {
                     if (root.stowLayout[j].indexOf(oid) >= 0) { zone = "stow"; sidx = j; break; }
             if (sidx < 0)
                 continue;
-            var slotItem = zone === "bar" ? root.slotItems[sidx] : root.stowSlotItems[sidx];
+            // bar 的 sidx 是数据域下标，slotItems 是显示域（横向滤 clock），先换算；
+            // 含 clock 的槽无显示位（-1）→ slotItem 为空，自愈跳过（由 clock 守卫防再丢）
+            var slotItem = zone === "bar" ? root.slotItems[root.dataToDispIdx(sidx)] : root.stowSlotItems[sidx];
             var holder = root.findSlotHolder(slotItem, oid, p);
             if (!holder)
                 continue;
@@ -1235,7 +1271,7 @@ Item {
                 if (wx >= sp.x && wx <= sp.x + s.width && wy >= sp.y - 8 && wy <= sp.y + s.height + 8) {
                     hit = i;
                     var fx = (wx - sp.x) / s.width;
-                    var slotIdsI = root.zoneLayout[i];
+                    var slotIdsI = root.zoneLayout[root.dispToDataIdx(i)];
                     var isTraySlot = slotIdsI && slotIdsI.length === 1 && slotIdsI[0] === "tray";
                     if (isTraySlot) {
                         // tray 固定：不可被合并，命中只给左右 insert
@@ -1247,7 +1283,7 @@ Item {
                     else {
                         // 组槽中心：按落点在成员之间算插入下标（组内插入），不再整组 append；
                         // 单颗槽中心仍是 merge（并成一组）
-                        var tgtIds = root.zoneLayout[i];
+                        var tgtIds = root.zoneLayout[root.dispToDataIdx(i)];
                         if (tgtIds && tgtIds.length >= 2) {
                             type = "insertIn"; tIndex = i; hlIndex = i; hlMode = "insertIn";
                             mIdx = root.memberInsertIndex(s, wx, false);
@@ -1297,6 +1333,10 @@ Item {
             if (zone === "stow") { sHlIndex = shl[0]; sHlMode = shl[1]; }
             else { hlIndex = shl[0]; hlMode = shl[1]; }
         }
+        // 落位下标统一成数据域：命中/缝一律按显示域算，存入前换算（抽屉区不用换）；
+        // 高亮下标仍是显示域（delegate 按 slotItems 画），不动
+        if (zone === "bar" && type !== "none")
+            tIndex = root.dispToDataIdx(tIndex);
         root.dragTargetType = type;
         root.dragTargetIndex = tIndex;
         root.dragHighlightIndex = hlIndex;
@@ -1355,6 +1395,17 @@ Item {
         if (toZone === "bar" && (type === "merge" || type === "insertIn") && t >= 0 && t < root.zoneLayout.length) {
             var ts = root.zoneLayout[t];
             if (ts.length === 1 && ts[0] === "tray") {
+                type = "insert";
+                t = t + 1;
+            }
+        }
+        // 兜底：merge/insertIn 目标若是含 clock 的槽，改成插到该槽之后——
+        // 含 clock 的槽在横向模型里没有 delegate，合进去的成员无 holder、
+        // 自愈找不到、永久滞留仓库（bell 丢的根因，2026-12-04）；竖条时
+        // clock 是正常槽成员（pillZoneV 领养），此守卫只在横向生效
+        if (!root.vertical && toZone === "bar" && (type === "merge" || type === "insertIn") && t >= 0 && t < root.zoneLayout.length) {
+            var cs = root.zoneLayout[t];
+            if (cs.indexOf("clock") >= 0) {
                 type = "insert";
                 t = t + 1;
             }
@@ -1500,7 +1551,7 @@ Item {
         root.seamHystBar = -1;
         root.seamHystStow = -1;
         if (fromZone === "stow") { root.dragStowHighlightIndex = from; root.dragStowHighlightMode = "merge"; }
-        else { root.dragHighlightIndex = from; root.dragHighlightMode = "merge"; }
+        else { var di = root.dataToDispIdx(from); root.dragHighlightIndex = di; root.dragHighlightMode = di >= 0 ? "merge" : ""; }
         pill.groupArmed = true;
         console.warn("[pillzone] groupArmed " + JSON.stringify(ids) + " from " + fromZone + " slot " + from);
     }
@@ -1532,7 +1583,8 @@ Item {
         // 幽灵（先填内容再置 active，与 pillDragStart 同序）：宽=整组槽位宽
         // （槽 delegate 未就绪时以成员宽合计兜底），文案=成员文案空格拼接，
         // 底色/字色=组锚点（首成员）的 normalBg/normalFg，即组背景色
-        var slotItem = fromZone === "stow" ? root.stowSlotItems[from] : root.slotItems[from];
+        // from 是数据域下标；bar 的 slotItems 是显示域，先换算（-1 时 slotItem 为空，走 pill 坐标兜底）
+        var slotItem = fromZone === "stow" ? root.stowSlotItems[from] : root.slotItems[root.dataToDispIdx(from)];
         var anchor = root.pillMap[ids[0]];
         var texts = [];
         var sumW = 0;
@@ -1608,6 +1660,10 @@ Item {
     function grabGroupFromSlot(zone, slotIdx, pill) {
         if (root.groupActive || root.groupArmed || root.dragId !== "")
             return false;
+        // 背景抓组区传来的是 delegate 的显示下标；bar 区先换算成数据下标再取槽
+        // （抽屉区无过滤、竖条两域重合，换算恒等）
+        if (zone === "bar")
+            slotIdx = root.dispToDataIdx(slotIdx);
         var layout = zone === "stow" ? root.stowLayout : root.zoneLayout;
         if (slotIdx < 0 || slotIdx >= layout.length)
             return false;
@@ -1693,7 +1749,7 @@ Item {
                 if (wx >= sp.x && wx <= sp.x + s.width && wy >= sp.y - 8 && wy <= sp.y + s.height + 8) {
                     hit = i;
                     var fx = (wx - sp.x) / s.width;
-                    var slotIdsI = root.zoneLayout[i];
+                    var slotIdsI = root.zoneLayout[root.dispToDataIdx(i)];
                     var isTraySlot = slotIdsI && slotIdsI.length === 1 && slotIdsI[0] === "tray";
                     if (isTraySlot) {
                         if (fx < 0.5) { type = "insert"; tIndex = i; hlIndex = i; hlMode = "insertL"; }
@@ -1703,7 +1759,7 @@ Item {
                     else if (fx > 0.78) { type = "insert"; tIndex = i + 1; hlIndex = i; hlMode = "insertR"; }
                     else {
                         // 组槽中心：被拖组按成员下标插进目标组；单颗槽中心仍是 merge（gBefore 定前后）
-                        var tgtIds = root.zoneLayout[i];
+                        var tgtIds = root.zoneLayout[root.dispToDataIdx(i)];
                         if (tgtIds && tgtIds.length >= 2) {
                             type = "insertIn"; tIndex = i; hlIndex = i; hlMode = "insertIn";
                             mIdx = root.memberInsertIndex(s, wx, false);
@@ -1754,6 +1810,10 @@ Item {
             if (zone === "stow") { sHlIndex = shl[0]; sHlMode = shl[1]; }
             else { hlIndex = shl[0]; hlMode = shl[1]; }
         }
+        // 落位下标统一成数据域（同 pillDragMoved；镜像的 dragTargetIndex 亦然，
+        // 仅 pillDragEnd 读它，组拖进行中不跑单颗落位）
+        if (zone === "bar" && type !== "none")
+            tIndex = root.dispToDataIdx(tIndex);
         root.groupTargetType = type;
         root.groupTargetIndex = tIndex;
         root.groupTargetZone = zone;
@@ -1813,6 +1873,15 @@ Item {
         if (toZone === "bar" && (type === "merge" || type === "insertIn") && t >= 0 && t < root.zoneLayout.length) {
             var ts = root.zoneLayout[t];
             if (ts.length === 1 && ts[0] === "tray") {
+                type = "insert";
+                t = t + 1;
+            }
+        }
+        // 兜底：merge/insertIn 目标若是含 clock 的槽，改成插到该槽之后（同 pillDragEnd；
+        // 竖条时 clock 是正常槽成员，此守卫只在横向生效）
+        if (!root.vertical && toZone === "bar" && (type === "merge" || type === "insertIn") && t >= 0 && t < root.zoneLayout.length) {
+            var cs = root.zoneLayout[t];
+            if (cs.indexOf("clock") >= 0) {
                 type = "insert";
                 t = t + 1;
             }
@@ -1954,6 +2023,12 @@ Item {
         Comp.UiState.dragY = ma.blkLastY;
         Comp.UiState.dragScreen = root.screenName;
         Comp.UiState.dragActive = true;
+        // 起拖即展开收纳层（跟 pillDragStart 一致）：托盘 cell 也能发起整块拖，
+        // 抽屉关着时同样自动打开；抽屉已开时这段恒等、无变化
+        if (!(Comp.UiState.stowOpen && Comp.UiState.stowPersistent && Comp.UiState.stowScreen === root.screenName))
+            Comp.UiState.stowPersistent = false;
+        Comp.UiState.stowScreen = root.screenName;
+        Comp.UiState.stowOpen = true;
         // 正在操作不许抽屉被临时关闭计时收走（与 pillDragStart 一致）
         Comp.UiState.cancelStowClose();
         // 半透明示意占位：仅 opacity 无绑定的两块可做（启动器 Pill/托盘 opacity 有绑定，不动）
@@ -2898,10 +2973,70 @@ Item {
                     // （2026-11-05 顶栏重叠的根因，与工作区圆点同案）。
                     anchors.horizontalCenter: root.vertical ? parent.horizontalCenter : undefined
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        // 托盘整块拖拽发起（抽屉关着时也能拖，跟胶囊一致）：托盘不是
+                        // Pill 家族、没有单颗拖拽信号，拖拽从本 cell 发起——左键按住
+                        // 移动 >8px 起整块拖（自动开抽屉、走 blockDragStart/End），
+                        // 松手没移动按正常点击处理（traySuppressClick 防拖后误触）。
+                        // 抽屉开着时上层 blockDragLayer 接管按压，本区收不到，
+                        // 两路互斥。竖条走同一套（落位由 blockDragEndV 判 x 带）。
+                        property bool trayDragging: false
+                        property bool trayPressing: false
+                        property int trayPressButton: 0
+                        property point trayPressPt: Qt.point(0, 0)
+                        property real trayLastX: 0
+                        property real trayLastY: 0
+                        property bool traySuppressClick: false
+                        property var trayDragMa: null
+                        onPressed: e => {
+                            traySuppressClick = false;
+                            trayPressButton = e.button;
+                            if (e.button !== Qt.LeftButton)
+                                return;
+                            var ap = root.absPosOf(trayMouse);
+                            trayPressPt = Qt.point(ap.x + e.x, ap.y + e.y);
+                            trayLastX = trayPressPt.x;
+                            trayLastY = trayPressPt.y;
+                            trayPressing = true;
+                        }
+                        onPositionChanged: e => {
+                            if (!trayPressing || trayPressButton !== Qt.LeftButton)
+                                return;
+                            var ap2 = root.absPosOf(trayMouse);
+                            var wx = ap2.x + e.x, wy = ap2.y + e.y;
+                            trayLastX = wx; trayLastY = wy;
+                            if (!trayDragging) {
+                                var dx = wx - trayPressPt.x, dy = wy - trayPressPt.y;
+                                if (Math.sqrt(dx * dx + dy * dy) <= 8)
+                                    return;
+                                trayDragging = true;
+                                traySuppressClick = true;
+                                trayDragMa = { "blockKey": "tray", "bodyItem": trayBox, "blkLastX": wx, "blkLastY": wy };
+                                root.blockDragStart(trayDragMa);
+                            }
+                            Comp.UiState.dragX = wx;
+                            Comp.UiState.dragY = wy;
+                        }
+                        onReleased: {
+                            trayPressing = false;
+                            if (trayDragging) {
+                                trayDragging = false;
+                                root.blockDragEnd(trayDragMa, trayLastX, trayLastY);
+                                trayDragMa = null;
+                            }
+                        }
+                        onCanceled: {
+                            trayPressing = false;
+                            if (trayDragging) {
+                                trayDragging = false;
+                                root.blockDragEnd(trayDragMa, trayLastX, trayLastY);
+                                trayDragMa = null;
+                            }
+                        }
                         // 左键通用链（零应用名）：onlyMenu 出菜单，否则走 tray-open.py——
                         // 模糊找窗聚焦（已聚焦跳过）→ 调 Activate（缺失则报错）→
                         // 触发菜单显示项 → SecondaryActivate。右键一律菜单优先。
                         onClicked: e => {
+                            if (traySuppressClick) { traySuppressClick = false; return; }
                             if (e.button === Qt.LeftButton) {
                                 if (modelData.onlyMenu && modelData.hasMenu) {
                                     trayMenu.open();
