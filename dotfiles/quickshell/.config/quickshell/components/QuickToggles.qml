@@ -108,7 +108,7 @@ Item {
         radius: 8
         color: root.wifiOn ? root.theme.accent : Qt.alpha(root.theme.accent, 0.18)
         Column { anchors.centerIn: parent; spacing: 1
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "\uf1eb"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; color: root.wifiOn ? root.theme.bg : root.theme.fg }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "\u{F05A9}"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; color: root.wifiOn ? root.theme.bg : root.theme.fg }
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: "Wi-Fi"; font.pixelSize: 11; color: root.wifiOn ? root.theme.bg : root.theme.fg }
         }
         MouseArea {
@@ -123,7 +123,7 @@ Item {
         radius: 8
         color: root.btOn ? root.theme.accent : Qt.alpha(root.theme.accent, 0.18)
         Column { anchors.centerIn: parent; spacing: 1
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "\uf294"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; color: root.btOn ? root.theme.bg : root.theme.fg }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "\u{F00AF}"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; color: root.btOn ? root.theme.bg : root.theme.fg }
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: "蓝牙"; font.pixelSize: 11; color: root.btOn ? root.theme.bg : root.theme.fg }
         }
         MouseArea {
@@ -138,7 +138,7 @@ Item {
         radius: 8
         color: root.dndOn ? root.theme.accent : Qt.alpha(root.theme.accent, 0.18)
         Column { anchors.centerIn: parent; spacing: 1
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "\uf186"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; color: root.dndOn ? root.theme.bg : root.theme.fg }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "\u{F0594}"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; color: root.dndOn ? root.theme.bg : root.theme.fg }
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: "勿扰"; font.pixelSize: 11; color: root.dndOn ? root.theme.bg : root.theme.fg }
         }
         MouseArea {
@@ -158,7 +158,7 @@ Item {
         radius: 8
         color: root.eyeOn ? root.theme.accent : Qt.alpha(root.theme.accent, 0.18)
         Column { anchors.centerIn: parent; spacing: 1
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "\uf06e"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; color: root.eyeOn ? root.theme.bg : root.theme.fg }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "\u{F0208}"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; color: root.eyeOn ? root.theme.bg : root.theme.fg }
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: "护眼"; font.pixelSize: 11; color: root.eyeOn ? root.theme.bg : root.theme.fg }
         }
         MouseArea {
@@ -178,7 +178,7 @@ Item {
         radius: 8
         color: root.planeOn ? root.theme.accent : Qt.alpha(root.theme.accent, 0.18)
         Column { anchors.centerIn: parent; spacing: 1
-            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "\uf072"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; color: root.planeOn ? root.theme.bg : root.theme.fg }
+            Text { anchors.horizontalCenter: parent.horizontalCenter; text: "\u{F001D}"; font.family: "JetBrainsMono Nerd Font"; font.pixelSize: 14; color: root.planeOn ? root.theme.bg : root.theme.fg }
             Text { anchors.horizontalCenter: parent.horizontalCenter; text: "飞行"; font.pixelSize: 11; color: root.planeOn ? root.theme.bg : root.theme.fg }
         }
         MouseArea {

@@ -65,12 +65,12 @@ QtObject {
     // 抽屉模式兜底图标：pillText 首码点不是图标时用。纯文字型
     // （时钟的 hh:mm）与状态值型（输入法的「中」/「EN」是状态
     // 不是图标）走这里；字形已过 fc-list 校验，确在
-    // JetBrainsMono Nerd Font 内含（F017 时钟、F11C 键盘）。
+    // JetBrainsMono Nerd Font 内含（F0954 时钟、F030C 键盘）。
     function drawerIcon(id: string): string {
         if (id === "clock")
-            return "\uF017";
+            return "\u{F0954}";
         if (id === "fcitx")
-            return "\uF11C";
+            return "\u{F030C}";
         return "";
     }
     // 弹窗几何注册表：调位置只改这里，不碰卡片样式。
