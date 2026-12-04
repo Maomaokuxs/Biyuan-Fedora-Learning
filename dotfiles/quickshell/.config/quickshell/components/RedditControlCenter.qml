@@ -777,7 +777,7 @@ Item {
         function applyVariant(v) {
             if (!v || !v.raw || wallList.current === "") return;
             var wall = wallList.current.replace(/'/g, "'\\''");
-            palApplyProc.command = ["bash", "-c", "WALL='" + wall + "'; \"$HOME\"/.local/bin/huehub palette --json --" + v.mode + " --engine " + v.engine + " --wallpaper \"$WALL\" > ~/.cache/by-mgr/selected-palette.json && printf dynamic > ~/.config/by-mgr/palette-mode && bash ~/.config/niri/scripts/theme-sync.sh \"$WALL\""];
+            palApplyProc.command = ["bash", "-c", "WALL='" + wall + "'; \"$HOME\"/.local/bin/huehub palette --json --" + v.mode + " --engine " + v.engine + " --wallpaper \"$WALL\" > ~/.cache/by-mgr/selected-palette.json && printf '%s' '" + v.engine + "|" + v.mode + "' > ~/.config/by-mgr/selected-variant && printf dynamic > ~/.config/by-mgr/palette-mode && bash ~/.config/niri/scripts/theme-sync.sh \"$WALL\""];
             palApplyProc.running = true;
             dynColor.on = true;
             dynColor.mode = "dynamic";
