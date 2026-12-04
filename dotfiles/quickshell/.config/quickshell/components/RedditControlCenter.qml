@@ -9,6 +9,9 @@ Item {
     id: root
     property var theme
     property string screenName: ""
+    // 栏方向（shell 传入 UiState.barDirection）：动画原点、圆角、分割线与 ✕
+    // 的朝向全部跟它走；默认 top，与改前一致。
+    property string barDir: "top"
     signal requestClose
     // 面板是否打开（由 shell 传入 UiState.ccOpen）：驱动 NotchLayer 式进出动画。
     // 时钟是环境元素（居中召唤），面板从正中长出、不横向滑移（origin 0）。
@@ -42,6 +45,12 @@ Item {
     property color redditBorder: root.isNight ? "#2c2c2c" : "#e2e2e2"
     property color redditTrack: root.isNight ? "#3a3a3a" : "#dcdcdc"
     property color redditInset: root.isNight ? "#101010" : "#ffffff"
+
+    // 外壳四角半径：贴栏边的两角 32、自由边的两角 22（32 跟着栏走）
+    readonly property real rTL: (root.barDir === "top" || root.barDir === "left") ? 32 : 22
+    readonly property real rTR: (root.barDir === "top" || root.barDir === "right") ? 32 : 22
+    readonly property real rBR: (root.barDir === "bottom" || root.barDir === "right") ? 32 : 22
+    readonly property real rBL: (root.barDir === "bottom" || root.barDir === "left") ? 32 : 22
 
     // ---- 时钟 ----
     property date now: new Date()
@@ -864,13 +873,14 @@ Item {
 
     // ---- 进出动画层（仿 diegomalagrida NotchLayer） ----
     // 不透明度走贝塞尔（进 210ms OutCubic，出 110ms InQuad）；缩放与下坠走弹簧
-    // （spring 4.0 / damping 0.42）；面板从顶部长出（transformOrigin Top），
+    // （spring 4.0 / damping 0.42）；面板从贴栏边长出（transformOrigin 跟 barDir 走），
     // 关闭时先淡出再隐藏（visible 跟 opacity 走），所以退出也有动画。
     Item {
         id: animWrap
         anchors.fill: parent
         visible: opacity > 0.01
-        transformOrigin: Item.Top
+        // 生长原点：贴栏边（top→顶边、bottom→底边、left→左边、right→右边）
+        transformOrigin: root.barDir === "bottom" ? Item.Bottom : (root.barDir === "left" ? Item.Left : (root.barDir === "right" ? Item.Right : Item.Top))
 
         opacity: root.active ? 1 : 0
         Behavior on opacity {
@@ -882,12 +892,16 @@ Item {
             SpringAnimation { spring: 4.0; damping: 0.42; epsilon: 0.001 }
         }
 
-        property real drop: root.active ? 0 : -16
+        // 下坠量（未打开时朝贴栏边偏 16px：top 上、bottom 下、left 左、right 右），打开归零
+        property real drop: root.active ? 0 : 16
         Behavior on drop {
             SpringAnimation { spring: 4.0; damping: 0.42; epsilon: 0.25 }
         }
-        transform: Translate { y: animWrap.drop }
-        // ---- 外壳：上两角 32 半圆过渡收进 bar，下两角 22 ----
+        transform: Translate {
+            x: (root.barDir === "left" || root.barDir === "right") ? (root.barDir === "left" ? -animWrap.drop : animWrap.drop) : 0
+            y: (root.barDir === "top" || root.barDir === "bottom") ? (root.barDir === "top" ? -animWrap.drop : animWrap.drop) : 0
+        }
+        // ---- 外壳：贴栏边的两角 32 半圆过渡收进 bar，自由边两角 22 ----
         // Rectangle 四角只能同半径，改用 Shape；路径内收 0.5px 让 1px 描边完整落在窗内。
         Shape {
             id: shellShape
@@ -896,23 +910,36 @@ Item {
                 strokeColor: root.redditBorder
                 strokeWidth: 1
                 fillColor: root.redditBg
-                startX: 32; startY: 0.5
-                PathLine { x: shellShape.width - 32; y: 0.5 }
-                PathArc { x: shellShape.width - 0.5; y: 32; radiusX: 31.5; radiusY: 31.5; direction: PathArc.Clockwise }
-                PathLine { x: shellShape.width - 0.5; y: shellShape.height - 22 }
-                PathArc { x: shellShape.width - 22; y: shellShape.height - 0.5; radiusX: 21.5; radiusY: 21.5; direction: PathArc.Clockwise }
-                PathLine { x: 22; y: shellShape.height - 0.5 }
-                PathArc { x: 0.5; y: shellShape.height - 22; radiusX: 21.5; radiusY: 21.5; direction: PathArc.Clockwise }
-                PathLine { x: 0.5; y: 32 }
-                PathArc { x: 32; y: 0.5; radiusX: 31.5; radiusY: 31.5; direction: PathArc.Clockwise }
+                startX: root.rTL; startY: 0.5
+                PathLine { x: shellShape.width - root.rTR; y: 0.5 }
+                PathArc { x: shellShape.width - 0.5; y: root.rTR; radiusX: root.rTR - 0.5; radiusY: root.rTR - 0.5; direction: PathArc.Clockwise }
+                PathLine { x: shellShape.width - 0.5; y: shellShape.height - root.rBR }
+                PathArc { x: shellShape.width - root.rBR; y: shellShape.height - 0.5; radiusX: root.rBR - 0.5; radiusY: root.rBR - 0.5; direction: PathArc.Clockwise }
+                PathLine { x: root.rBL; y: shellShape.height - 0.5 }
+                PathArc { x: 0.5; y: shellShape.height - root.rBL; radiusX: root.rBL - 0.5; radiusY: root.rBL - 0.5; direction: PathArc.Clockwise }
+                PathLine { x: 0.5; y: root.rTL }
+                PathArc { x: root.rTL; y: 0.5; radiusX: root.rTL - 0.5; radiusY: root.rTL - 0.5; direction: PathArc.Clockwise }
             }
-            // bar 与抽屉之间的分割细线：横贯两端圆弧之间的直线段
-            // （顶边描边在窗口边缘会被裁掉半个像素，另加这条 1px 线保证看得见）
-            Rectangle { x: 32; width: parent.width - 64; y: 0; height: 1; color: root.redditBorder }
+            // 与栏交界的 1px 分割细线：跟着贴栏边走（横向沿顶/底边、竖向沿左/右边），
+            // 两端按贴栏边的 32 圆角内缩
+            // （贴栏边的描边在窗口边缘会被裁掉半个像素，另加这条 1px 线保证看得见）
+            Rectangle {
+                x: root.barDir === "left" ? 0 : (root.barDir === "right" ? parent.width - 1 : 32)
+                y: root.barDir === "top" ? 0 : (root.barDir === "bottom" ? parent.height - 1 : 32)
+                width: (root.barDir === "left" || root.barDir === "right") ? 1 : parent.width - 64
+                height: (root.barDir === "left" || root.barDir === "right") ? parent.height - 64 : 1
+                color: root.redditBorder
+            }
 
-            // 关闭按钮（右上角）
+            // 关闭按钮（离栏最远的角：top 右上、bottom 右下、left 右上、right 左上）
             Text {
-                anchors { right: parent.right; top: parent.top; rightMargin: 16; topMargin: 12 }
+                anchors {
+                    right: root.barDir === "right" ? undefined : parent.right
+                    left: root.barDir === "right" ? parent.left : undefined
+                    top: root.barDir === "bottom" ? undefined : parent.top
+                    bottom: root.barDir === "bottom" ? parent.bottom : undefined
+                    rightMargin: 16; leftMargin: 16; topMargin: 12; bottomMargin: 12
+                }
                 text: "✕"
                 font.pixelSize: 13
                 color: root.redditMuted
