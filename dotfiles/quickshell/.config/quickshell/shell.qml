@@ -409,33 +409,59 @@ ShellRoot {
                 visible: barWin.drawerVisible
                 z: 1
 
-                // 竖条保持原样：方形底色；横向四分之一圆角（半径 18）+ 交界处 1px 分割线
-                Rectangle {
+                // 抽屉条带圆角跟控制中心统一：贴栏边 32、自由边 22，四方向都跟栏走；
+                // 横向 Shape、竖条 Shape，交界处 1px 分割线（横向）
+                Shape {
+                    id: stowShapeV
                     anchors.fill: parent
-                    color: barTheme.bg
                     visible: barWin.barVertical
+                    // 贴栏边 32、自由边 22：左栏贴左边、右栏贴右边
+                    property real rTL: barWin.barLeft ? 32 : 22
+                    property real rTR: barWin.barLeft ? 22 : 32
+                    property real rBR: barWin.barLeft ? 22 : 32
+                    property real rBL: barWin.barLeft ? 32 : 22
+                    ShapePath {
+                        strokeWidth: 0
+                        fillColor: barTheme.bg
+                        startX: stowShapeV.rTL; startY: 0
+                        PathLine { x: stowShapeV.width - stowShapeV.rTR; y: 0 }
+                        PathArc { x: stowShapeV.width; y: stowShapeV.rTR; radiusX: stowShapeV.rTR; radiusY: stowShapeV.rTR; direction: PathArc.Clockwise }
+                        PathLine { x: stowShapeV.width; y: stowShapeV.height - stowShapeV.rBR }
+                        PathArc { x: stowShapeV.width - stowShapeV.rBR; y: stowShapeV.height; radiusX: stowShapeV.rBR; radiusY: stowShapeV.rBR; direction: PathArc.Clockwise }
+                        PathLine { x: stowShapeV.rBL; y: stowShapeV.height }
+                        PathArc { x: 0; y: stowShapeV.height - stowShapeV.rBL; radiusX: stowShapeV.rBL; radiusY: stowShapeV.rBL; direction: PathArc.Clockwise }
+                        PathLine { x: 0; y: stowShapeV.rTL }
+                        PathArc { x: stowShapeV.rTL; y: 0; radiusX: stowShapeV.rTL; radiusY: stowShapeV.rTL; direction: PathArc.Clockwise }
+                    }
                 }
                 Shape {
                     id: stowShape
                     anchors.fill: parent
                     visible: !barWin.barVertical
+                    // 贴栏边 32、自由边 22：顶栏贴上边、底栏贴下边
+                    property real rTL: barWin.barBottom ? 22 : 32
+                    property real rTR: barWin.barBottom ? 22 : 32
+                    property real rBR: barWin.barBottom ? 32 : 22
+                    property real rBL: barWin.barBottom ? 32 : 22
                     ShapePath {
                         strokeWidth: 0
                         fillColor: barTheme.bg
-                        startX: 0; startY: 0
-                        PathLine { x: stowShape.width; y: 0 }
-                        PathLine { x: stowShape.width; y: stowShape.height - 18 }
-                        PathArc { x: stowShape.width - 18; y: stowShape.height; radiusX: 18; radiusY: 18; direction: PathArc.Clockwise }
-                        PathLine { x: 18; y: stowShape.height }
-                        PathArc { x: 0; y: stowShape.height - 18; radiusX: 18; radiusY: 18; direction: PathArc.Clockwise }
-                        PathLine { x: 0; y: 0 }
+                        startX: stowShape.rTL; startY: 0
+                        PathLine { x: stowShape.width - stowShape.rTR; y: 0 }
+                        PathArc { x: stowShape.width; y: stowShape.rTR; radiusX: stowShape.rTR; radiusY: stowShape.rTR; direction: PathArc.Clockwise }
+                        PathLine { x: stowShape.width; y: stowShape.height - stowShape.rBR }
+                        PathArc { x: stowShape.width - stowShape.rBR; y: stowShape.height; radiusX: stowShape.rBR; radiusY: stowShape.rBR; direction: PathArc.Clockwise }
+                        PathLine { x: stowShape.rBL; y: stowShape.height }
+                        PathArc { x: 0; y: stowShape.height - stowShape.rBL; radiusX: stowShape.rBL; radiusY: stowShape.rBL; direction: PathArc.Clockwise }
+                        PathLine { x: 0; y: stowShape.rTL }
+                        PathArc { x: stowShape.rTL; y: 0; radiusX: stowShape.rTL; radiusY: stowShape.rTL; direction: PathArc.Clockwise }
                     }
                 }
                 // bar 与抽屉之间的分割细线：只在横向显示，位于与栏交界的那边
-                // 顶栏时在顶边（上两角已改直角，线改全宽）；底栏时在底边（下两角仍圆角 18，线保持内缩）
+                // 顶栏时在顶边、底栏时在底边；两端按贴栏边的 32 圆角内缩
                 Rectangle {
-                    x: barWin.barBottom ? 18 : 0
-                    width: barWin.barBottom ? parent.width - 36 : parent.width
+                    x: 32
+                    width: parent.width - 64
                     height: 1
                     y: barWin.barBottom ? parent.height - 1 : 0
                     color: Qt.alpha(barTheme.fg, 0.3)
