@@ -112,8 +112,8 @@ ShellRoot {
             // 屏内上方展开）；left/right 由第二段接管（贴左右边、竖条）。
             property string barDir: Comp.UiState.barDirection
             property bool barBottom: barDir === "bottom"
-            // 竖条：left/right 贴左右边、栏宽 56×uiScale、抽屉条宽同、缝 6×uiScale；
-            // 窗宽开 118×uiScale、关 56×uiScale（与横向 winH 88/46 对偶）
+            // 竖条：left/right 贴左右边、栏宽 56×uiScale、抽屉条宽同、抽屉贴住栏无缝；
+            // 窗宽开 118×uiScale（含 6px 透明余量）、关 56×uiScale（与横向 winH 88/46 对偶）
             property bool barVertical: barDir === "left" || barDir === "right"
             property bool barLeft: barDir === "left"
             // 栏带在窗内的 y：top 为 0；bottom 为 winH-46（开 88 时 42、关 46 时 0，
@@ -331,8 +331,8 @@ ShellRoot {
             // 栏底色（原窗口 color 的角色）：只盖栏带 46，z=3 在抽屉与阴影之上，
             // 抽屉滑动过程中栏区内的部分始终被它盖住（堆叠压盖关系）。
             // bottom 时栏带在窗下部（y=barBandY），其余与 top 同构。
-            // 圆角与抽屉统一：屏边两角 0、自由边两角 18（top 上 0 下 18、bottom 下 0 上 18、
-            // left 左 0 右 18、right 右 0 左 18）；半径 18 取抽屉 32/22 之前用的值。
+            // 圆角：竖栏四角 0（直角）；横向屏边两角 0、自由边两角 18
+            // （top 上 0 下 18、bottom 下 0 上 18）；半径 18 取抽屉 32/22 之前用的值。
             Shape {
                 id: barBgShape
                 x: barWin.barVertical ? barWin.barBandX : 0
@@ -340,11 +340,11 @@ ShellRoot {
                 width: barWin.barVertical ? Comp.UiState.barBgW : parent.width
                 height: barWin.barVertical ? parent.height : 46
                 z: 3
-                // 屏边 0、自由边 18
-                property real rTL: barWin.barVertical ? (barWin.barLeft ? 0 : 18) : (barWin.barBottom ? 18 : 0)
-                property real rTR: barWin.barVertical ? (barWin.barLeft ? 18 : 0) : (barWin.barBottom ? 18 : 0)
-                property real rBR: barWin.barVertical ? (barWin.barLeft ? 18 : 0) : (barWin.barBottom ? 0 : 18)
-                property real rBL: barWin.barVertical ? (barWin.barLeft ? 0 : 18) : (barWin.barBottom ? 0 : 18)
+                // 竖栏四角 0；横向屏边 0、自由边 18
+                property real rTL: barWin.barVertical ? 0 : (barWin.barBottom ? 18 : 0)
+                property real rTR: barWin.barVertical ? 0 : (barWin.barBottom ? 18 : 0)
+                property real rBR: barWin.barVertical ? 0 : (barWin.barBottom ? 0 : 18)
+                property real rBL: barWin.barVertical ? 0 : (barWin.barBottom ? 0 : 18)
                 ShapePath {
                     strokeWidth: 0
                     // 搬家浮起提示：本屏搬家或已长按抓住时底色微亮（与 scale 1.03 同款触发）
@@ -409,7 +409,9 @@ ShellRoot {
             // blockOrder）。
             Item {
                 id: stowStrip
-                x: barWin.barVertical ? (barWin.stowOpenHere ? (barWin.barLeft ? Comp.UiState.barBgW + Comp.UiState.barGapW : barWin.winW - Comp.UiState.barWinWOpen) : (barWin.barLeft ? 0 : barWin.winW - Comp.UiState.barBgW)) : 0
+                // 竖向抽屉贴住栏、无缝：打开位 = 栏带边 ± 栏宽（左栏 56、右栏 6），
+                // 关位 = 栏带边（藏在栏后）。窗宽仍 118，余 6px 为透明窗区、无视觉影响。
+                x: barWin.barVertical ? (barWin.stowOpenHere ? (barWin.barLeft ? barWin.barBandX + Comp.UiState.barBgW : barWin.barBandX - Comp.UiState.barBgW) : barWin.barBandX) : 0
                 y: barWin.barVertical ? 0 : (barWin.stowOpenHere ? (barWin.barBottom ? 0 : 46) : (barWin.barBottom ? 52 : 4))
                 Behavior on x {
                     NumberAnimation {
