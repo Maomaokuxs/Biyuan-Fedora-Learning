@@ -323,10 +323,10 @@ Rectangle {
             width: (root.verticalWidth > 0 && !root.drawerMode ? root.verticalWidth : UiState.tileW) - 2
             text: root.vValue
             font.family: root.fontFamily
-            // 时钟竖栏只留时间两行（2026-12-04）：名义 40px——数字 JetBrains Mono 0.6em 宽，
-            // 实测「12」@34px=40.81px，51 名义宽胶囊文字区 41.35px 放得下；带日期版上限
+            // 时钟竖栏只留时间两行（2026-12-04）：名义 30px（2026-12-06 整体 75%，原 40px）——数字 JetBrains Mono 0.6em 宽，
+            // 实测「12」@25.5px=30.59px，38.5 名义宽胶囊文字区 30.73px 刚好放下；带日期版上限
             // 只有名义 12.8px（「12月4日」3.8px/字号），用户嫌小故去日期；抽屉里仍 10px
-            font.pixelSize: (root.pillId === "clock" && !root.drawerMode ? 40 : 10) * UiState.uiScale
+            font.pixelSize: (root.pillId === "clock" && !root.drawerMode ? 30 : 10) * UiState.uiScale
             font.bold: root.bold
             color: root.bare ? root.bareFg : (mouse.containsMouse ? root.normalBg : root.normalFg)
             horizontalAlignment: Text.AlignHCenter
