@@ -141,24 +141,6 @@ ShellRoot {
             property int winW: 56 * Comp.UiState.uiScale
             implicitHeight: winH
             implicitWidth: winW
-            // 窗口尺寸改渐变（2026-12-06）：winH/winW 瞬跳会让栏内容在旧尺寸窗口里
-            // 错位一帧——内容位置（barBandX/barBandY）绑 winW/winH、同步跳变，
-            // 表面尺寸却要下一帧提交才跟上；底/右栏锚在远边，错位 42/52.7px 整条栏
-            // 闪一下（打开时内容跳出旧窗被裁、栏灭一帧；收回时内容在旧窗里移位、
-            // 栏抖一下），顶/左锚在近边、内容不动故不闪。尺寸走 250/180ms 动画，
-            // 每帧错位只剩约 5px，肉眼不可见；开关节奏与抽屉滑动同步。
-            Behavior on winW {
-                NumberAnimation {
-                    duration: barWin.stowOpenHere ? 250 : 180
-                    easing.type: barWin.stowOpenHere ? Easing.OutCubic : Easing.InCubic
-                }
-            }
-            Behavior on winH {
-                NumberAnimation {
-                    duration: barWin.stowOpenHere ? 250 : 180
-                    easing.type: barWin.stowOpenHere ? Easing.OutCubic : Easing.InCubic
-                }
-            }
             onStowOpenHereChanged: {
                 if (stowOpenHere) {
                     drawerVisible = true;
