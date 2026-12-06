@@ -669,9 +669,9 @@ Item {
         }
     }
 
-    // ---- 取色器切换后端：读/写 ~/.config/by-mgr/theme-engine 与
-    // ~/.config/huehub/config.toml 的 engine 项（默认 hellwal），切完
-    // 对当前壁纸重跑 theme-sync.sh 让新取色器生效。
+    // ---- 取色器切换后端：读/写 ~/.config/huehub/config.toml 的
+    // engine 项（默认 hellwal），切完对当前壁纸重跑 theme-sync.sh
+    // 让新取色器生效。
     Item {
         id: engineSel
         property string current: "hellwal"
@@ -687,7 +687,7 @@ Item {
         Component.onCompleted: engineSel.detect()
         Process {
             id: engineProc
-            command: ["bash", "-c", "cat ~/.config/by-mgr/theme-engine 2>/dev/null"]
+            command: ["bash", "-c", "awk -F= '/^engine *=/ {gsub(/[\" ]/, \"\", $2); print $2; exit}' ~/.config/huehub/config.toml 2>/dev/null"]
             stdout: StdioCollector {
                 onStreamFinished: {
                     var t = String(text).trim();
@@ -821,7 +821,7 @@ Item {
             if (wallList.current === "") return;
             var wall = wallList.current.replace(/'/g, "'\\''");
             var mode = modeName();
-            palApplyProc.command = ["bash", "-c", "WALL='" + wall + "'; ENG=$(cat ~/.config/by-mgr/theme-engine 2>/dev/null || echo hellwal); \"$HOME\"/.local/bin/huehub quadrant-palette --wallpaper \"$WALL\" " + (root.isNight ? "--dark" : "--light") + " | jq '.\"" + quad + "\"' > ~/.cache/by-mgr/selected-palette.json && printf '%s' \"$ENG|" + mode + "\" > ~/.config/by-mgr/selected-variant && printf dynamic > ~/.config/by-mgr/palette-mode && bash ~/.config/niri/scripts/theme-sync.sh \"$WALL\""];
+            palApplyProc.command = ["bash", "-c", "WALL='" + wall + "'; ENG=$(awk -F= '/^engine *=/ {gsub(/[\" ]/, \"\", $2); print $2; exit}' ~/.config/huehub/config.toml 2>/dev/null); [ -z \"$ENG\" ] && ENG=hellwal; \"$HOME\"/.local/bin/huehub quadrant-palette --wallpaper \"$WALL\" " + (root.isNight ? "--dark" : "--light") + " | jq '.\"" + quad + "\"' > ~/.cache/by-mgr/selected-palette.json && printf '%s' \"$ENG|" + mode + "\" > ~/.config/by-mgr/selected-variant && printf dynamic > ~/.config/by-mgr/palette-mode && bash ~/.config/niri/scripts/theme-sync.sh \"$WALL\""];
             palApplyProc.running = true;
             palList.selectedQuad = quad;
         }
