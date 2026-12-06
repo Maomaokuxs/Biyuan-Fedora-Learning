@@ -63,7 +63,7 @@ chmod +x install.sh
         需要手动填写地区，这个文件明文保存到本地，不会上传，如果介意可以不填写，他会根据时区及ip地址来获取位置。
 
         ```bash
-        echo "LOCATION=Shanghai" > ~/.config/by-mgr/weather.conf
+        echo "LOCATION=Shanghai" > ~/.config/by-mgr/config/weather.conf
         ```
 
 2. niri
