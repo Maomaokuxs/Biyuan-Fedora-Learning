@@ -34,7 +34,7 @@ for d in backup trash; do
 done
 
 echo "== 3. 代码无旧路径残留 =="
-if grep -rn --exclude-dir=__pycache__ --exclude-dir=target --exclude='*.bak-*' --exclude='check-by-mgr-layout.sh' \
+if grep -rIn --exclude-dir=__pycache__ --exclude-dir=target --exclude='*.bak-*' --exclude='check-by-mgr-layout.sh' \
     -E '\.config/by-mgr/(weather\.conf|repos\.list|repo\.state|palette-mode|selected-variant|default-palette\.json|backup|trash)' \
     "$REPO_DIR/src" "$REPO_DIR/dotfiles" "$REPO_DIR/scripts" "$REPO_DIR/docs" > /tmp/bymgr-layout-grep.out 2>&1; then
     bad "仍有旧路径引用："; cat /tmp/bymgr-layout-grep.out
