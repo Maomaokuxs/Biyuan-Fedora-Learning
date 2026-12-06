@@ -4,12 +4,12 @@ import Quickshell.Io
 import QtQuick.Shapes
 
 // Reddit 风格控制中心（居中弹窗）：左侧竖图标栏 + 右侧两列网格。
-// 点时钟打开，点击时钟 / 右上角 ✕ / Esc 关闭。高亮跟主题 accent、背景按 theme.bg 分昼夜，其余色写死。
+// 点时钟打开，点击时钟 / 点面板外关闭。高亮跟主题 accent、背景按 theme.bg 分昼夜，其余色写死。
 Item {
     id: root
     property var theme
     property string screenName: ""
-    // 栏方向（shell 传入 UiState.barDirection）：动画原点、圆角、分割线与 ✕
+    // 栏方向（shell 传入 UiState.barDirection）：动画原点、圆角、分割线
     // 的朝向全部跟它走；默认 top，与改前一致。
     property string barDir: "top"
     signal requestClose
@@ -929,21 +929,6 @@ Item {
                 width: (root.barDir === "left" || root.barDir === "right") ? 1 : parent.width - 64
                 height: (root.barDir === "left" || root.barDir === "right") ? parent.height - 64 : 1
                 color: root.redditBorder
-            }
-
-            // 关闭按钮（离栏最远的角：top 右上、bottom 右下、left 右上、right 左上）
-            Text {
-                anchors {
-                    right: root.barDir === "right" ? undefined : parent.right
-                    left: root.barDir === "right" ? parent.left : undefined
-                    top: root.barDir === "bottom" ? undefined : parent.top
-                    bottom: root.barDir === "bottom" ? parent.bottom : undefined
-                    rightMargin: 16; leftMargin: 16; topMargin: 12; bottomMargin: 12
-                }
-                text: "✕"
-                font.pixelSize: 13
-                color: root.redditMuted
-                MouseArea { anchors.fill: parent; anchors.margins: -8; onClicked: root.requestClose() }
             }
 
             Row {

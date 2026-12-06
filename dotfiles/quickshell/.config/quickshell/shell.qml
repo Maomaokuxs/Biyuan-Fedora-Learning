@@ -772,6 +772,8 @@ ShellRoot {
     // 仿 diegomalagrida TopShell：窗口常驻（内容自己淡入淡出，退出也有动画），
     // 面板贴栏边、沿栏长轴居中（横向水平居中、竖栏垂直居中），不再居中浮在屏幕中央。
     // 880×606，贴栏边离栏 46px（横向）/ 62px（竖栏，栏宽 56 + 缝 6）。
+    // 窗口改全屏（照抄天气窗，留出栏那条边）+ 背景点外关闭；
+    // 卡片 880×606 包一层内层 Item，几何与改前窗口逐字一致；✕ 已删。
     Variants {
         model: Quickshell.screens
         PanelWindow {
@@ -782,27 +784,43 @@ ShellRoot {
             Theme { id: ccTheme }
 
             // 方向：top/bottom 贴上下边、水平居中；left/right 贴左右边、垂直居中。
-            // 锚点写法照抄栏窗口（barDir !== "…" 条件式）。
             property string barDir: Comp.UiState.barDirection
             property bool barVertical: barDir === "left" || barDir === "right"
             property real winW: Math.min(880, (modelData.width || 880) * 0.92)
-            anchors { top: barDir !== "bottom"; bottom: barDir === "bottom"; left: barDir !== "right"; right: barDir === "right" }
-            margins { top: barVertical ? ((modelData.height || 606) - 606) / 2 : (barDir === "bottom" ? 0 : 46); bottom: barDir === "bottom" ? 46 : 0; left: barVertical ? (barDir === "left" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0) : ((modelData.width || 880) - winW) / 2; right: barDir === "right" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0 }
-            implicitWidth: winW
-            implicitHeight: 606
+            anchors { top: true; left: true; right: true; bottom: true }
+            margins { top: barDir === "bottom" ? 0 : (barVertical ? 0 : 46); left: barDir === "left" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0; right: barDir === "right" ? Comp.UiState.barBgW + Comp.UiState.barGapW : 0; bottom: barDir === "bottom" ? 46 : 0 }
             color: "transparent"
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: ccPanel.needsKeyboard ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-            Comp.RedditControlCenter {
-                id: ccPanel
+            // 背景：点面板外关闭（声明在卡片之前，卡片在上）
+            MouseArea {
                 anchors.fill: parent
-                theme: ccTheme
-                screenName: modelData.name
-                barDir: Comp.UiState.barDirection
-                active: Comp.UiState.ccOpen && modelData.name === Comp.UiState.ccScreen
-                onRequestClose: Comp.UiState.ccOpen = false
+                onClicked: Comp.UiState.ccOpen = false
+            }
+
+            // 卡片：几何与改前窗口一致（贴栏边 46/62、长轴居中）。
+            // 注：普通 Item 的 anchors 只能接锚线、不能接 bool（PanelWindow 才能），故用 x/y 直算。
+            Item {
+                id: ccCard
+                width: winW
+                height: 606
+                x: barVertical ? (barDir === "right" ? parent.width - winW : 0) : (parent.width - winW) / 2
+                y: barVertical ? (parent.height - 606) / 2 : (barDir === "bottom" ? parent.height - 606 : 0)
+
+                // 挡住卡片空白处的点击下落（否则点卡片空白处也会关面板）
+                MouseArea { anchors.fill: parent }
+
+                Comp.RedditControlCenter {
+                    id: ccPanel
+                    anchors.fill: parent
+                    theme: ccTheme
+                    screenName: modelData.name
+                    barDir: Comp.UiState.barDirection
+                    active: Comp.UiState.ccOpen && modelData.name === Comp.UiState.ccScreen
+                    onRequestClose: Comp.UiState.ccOpen = false
+                }
             }
             // 胶囊点进控制中心指定页（UiState.openCCPage 经 ccTargetPage 发请求）：
             // 只响应本屏的请求（双屏各有一个实例），切完页把请求清回 -1，
