@@ -1144,6 +1144,7 @@ Item {
         // 幽灵（先填内容再置 active，与 pillDragStart 同序）：宽=整组槽位宽
         // （槽 delegate 未就绪时以成员宽合计兜底），文案=成员文案空格拼接，
         // 底色/字色=组锚点（首成员）的 normalBg/normalFg，即组背景色
+        // 竖屏例外：藏内容、缩成一块（与单颗同大），免得横排文字溢出竖胶囊
         var slotItem = fromZone === "stow" ? root.stowSlotItems[from] : root.slotItems[from];
         var anchor = root.pillMap[ids[0]];
         var texts = [];
@@ -1152,11 +1153,17 @@ Item {
             var mp = root.pillMap[ids[k]];
             if (mp) { texts.push(mp.pillText); sumW += mp.animW; }
         }
-        root.uiState.dragText = texts.join(" ");
         root.uiState.dragBg = anchor ? anchor.normalBg : root.theme.accent;
         root.uiState.dragFg = anchor ? anchor.normalFg : root.theme.fg;
-        root.uiState.dragW = (slotItem && slotItem.width > 0) ? slotItem.width : Math.max(sumW + 2 * (ids.length - 1) + 4, 40);
-        root.uiState.dragH = (slotItem && slotItem.height > 0) ? slotItem.height : 32;
+        if (root.vertical) {
+            root.uiState.dragText = "";
+            root.uiState.dragW = root.uiState.tileW;
+            root.uiState.dragH = (anchor && anchor.animH > 0) ? anchor.animH : 32;
+        } else {
+            root.uiState.dragText = texts.join(" ");
+            root.uiState.dragW = (slotItem && slotItem.width > 0) ? slotItem.width : Math.max(sumW + 2 * (ids.length - 1) + 4, 40);
+            root.uiState.dragH = (slotItem && slotItem.height > 0) ? slotItem.height : 32;
+        }
         if (slotItem) {
             var sap = root.absPosOf(slotItem, fromZone === "stow");
             root.uiState.dragX = sap.x + slotItem.width / 2;

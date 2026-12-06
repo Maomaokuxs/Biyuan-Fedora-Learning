@@ -1647,6 +1647,7 @@ Item {
         // 幽灵（先填内容再置 active，与 pillDragStart 同序）：宽=整组槽位宽
         // （槽 delegate 未就绪时以成员宽合计兜底），文案=成员文案空格拼接，
         // 底色/字色=组锚点（首成员）的 normalBg/normalFg，即组背景色
+        // 竖屏例外：藏内容、缩成一块（与单颗同大），免得横排文字溢出竖胶囊
         // from 是数据域下标；bar 的 slotItems 是显示域，先换算（-1 时 slotItem 为空，走 pill 坐标兜底）
         var slotItem = fromZone === "stow" ? root.stowSlotItems[from] : root.slotItems[root.dataToDispIdx(from)];
         var anchor = root.pillMap[ids[0]];
@@ -1656,11 +1657,17 @@ Item {
             var mp = root.pillMap[ids[k]];
             if (mp) { texts.push(mp.pillText); sumW += mp.animW; }
         }
-        Comp.UiState.dragText = texts.join(" ");
         Comp.UiState.dragBg = anchor ? anchor.normalBg : root.theme.frameBg;
         Comp.UiState.dragFg = anchor ? anchor.normalFg : root.theme.fg;
-        Comp.UiState.dragW = (slotItem && slotItem.width > 0) ? slotItem.width : Math.max(sumW + 2 * (ids.length - 1) + 4, 40);
-        Comp.UiState.dragH = (slotItem && slotItem.height > 0) ? slotItem.height : 32;
+        if (root.vertical) {
+            Comp.UiState.dragText = "";
+            Comp.UiState.dragW = Comp.UiState.tileW;
+            Comp.UiState.dragH = (anchor && anchor.animH > 0) ? anchor.animH : 32;
+        } else {
+            Comp.UiState.dragText = texts.join(" ");
+            Comp.UiState.dragW = (slotItem && slotItem.width > 0) ? slotItem.width : Math.max(sumW + 2 * (ids.length - 1) + 4, 40);
+            Comp.UiState.dragH = (slotItem && slotItem.height > 0) ? slotItem.height : 32;
+        }
         if (slotItem) {
             var sap = root.absPosOf(slotItem, fromZone === "stow");
             Comp.UiState.dragX = sap.x + slotItem.width / 2;
