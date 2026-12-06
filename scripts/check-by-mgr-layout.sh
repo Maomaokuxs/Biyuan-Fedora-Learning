@@ -3,7 +3,8 @@
 # 用法：在仓库里跑 bash scripts/check-by-mgr-layout.sh
 # 校验：新位置文件存在、旧位置不存在、代码无旧路径残留、
 # 被改的 sh 通过 bash -n、weather.py 通过 py_compile、
-# Rust cargo check 通过、QML 新路径存在且与改前快照只差 5 行。
+# Rust cargo check 通过、QML 路径走 Paths.qml 单例且与改前快照只差 5 行、
+# 除定义处外不得再出现写死的 .config/by-mgr（第 10 节兜底）。
 # 功能测试（只读）：by-mgr where/list/verify/trash/deps、weather.conf 只读解析。
 # 不覆盖：QML 真机热重载与控制中心点卡换色、切壁纸——合入 quickshell样式后由用户亲手验。
 set -u
@@ -65,12 +66,16 @@ fi
 
 echo "== 7. QML（字符串级 + 改前快照 diff）=="
 QML="$REPO_DIR/dotfiles/quickshell/.config/quickshell/components/RedditControlCenter.qml"
-grep -q '\.config/by-mgr/state/palette-mode' "$QML" && ok "QML 新路径 palette-mode" || bad "QML 新路径 palette-mode"
-grep -q '\.config/by-mgr/state/selected-variant' "$QML" && ok "QML 新路径 selected-variant" || bad "QML 新路径 selected-variant"
-if grep -q '\.config/by-mgr/palette-mode\|\.config/by-mgr/selected-variant\|\.config/by-mgr/default-palette' "$QML"; then
-    bad "QML 仍有旧路径"
+PATHS_QML="$REPO_DIR/dotfiles/quickshell/.config/quickshell/components/Paths.qml"
+check_file "$PATHS_QML" "QML 路径单例 Paths.qml"
+grep -q 'paletteModeFile' "$PATHS_QML" && ok "Paths.qml 暴露 paletteModeFile" || bad "Paths.qml 缺 paletteModeFile"
+grep -q 'selectedVariantFile' "$PATHS_QML" && ok "Paths.qml 暴露 selectedVariantFile" || bad "Paths.qml 缺 selectedVariantFile"
+grep -q 'Paths\.paletteModeFile' "$QML" && ok "QML 引用 Paths.paletteModeFile" || bad "QML 未引用 Paths.paletteModeFile"
+grep -q 'Paths\.selectedVariantFile' "$QML" && ok "QML 引用 Paths.selectedVariantFile" || bad "QML 未引用 Paths.selectedVariantFile"
+if grep -v '^[[:space:]]*//' "$QML" | grep -q '\.config/by-mgr'; then
+    bad "QML 非注释行仍有写死路径"
 else
-    ok "QML 无旧路径"
+    ok "QML 非注释行无写死路径"
 fi
 BAK="$QML.bak-20261206-bymgr"
 if [ -f "$BAK" ]; then
@@ -104,6 +109,27 @@ print("LOCATION =", loc.get("LOCATION", ""))
 sys.exit(0 if loc.get("LOCATION") else 1)
 PYEOF
 [ $? -eq 0 ] && ok "weather.conf 读到 LOCATION" || bad "weather.conf 未读到 LOCATION"
+
+echo "== 10. 路径变量兜底：除定义处外不得写死 .config/by-mgr =="
+# 允许：注释行（# 或 // 开头）、定义文件本身（config.rs、utils.sh、
+# theme-sync.sh 文件头的 BY_MGR_DIR=、Paths.qml、weather.py 的 CONF= 行、
+# 04_desktop_niri.sh 函数内的局部变量）、app.rs 的菜单说明文字（desc:，只作展示）
+if grep -rIn --exclude-dir=__pycache__ --exclude-dir=target --exclude='*.bak-*' \
+    --exclude='check-by-mgr-layout.sh' \
+    '\.config/by-mgr' "$REPO_DIR/src" "$REPO_DIR/dotfiles" "$REPO_DIR/scripts" \
+    | grep -v -E ':[0-9]+:[[:space:]]*(#|//)' \
+    | grep -v -E 'src/by-mgr-rs/src/config\.rs:' \
+    | grep -v -E 'src/by-mgr-rs/lib/utils\.sh:' \
+    | grep -v -E 'theme-sync\.sh:[0-9]+:BY_MGR_DIR=' \
+    | grep -v -E 'components/Paths\.qml:' \
+    | grep -v -E 'weather\.py:[0-9]+:CONF = ' \
+    | grep -v -E '04_desktop_niri\.sh:[0-9]+:[[:space:]]*local by_mgr_state_dir=' \
+    | grep -v -E 'ui/app\.rs:[0-9]+:.*desc:' \
+    > /tmp/bymgr-path-grep.out; then
+    bad "仍有写死路径："; cat /tmp/bymgr-path-grep.out
+else
+    ok "除定义处外无写死 .config/by-mgr"
+fi
 
 echo
 echo "结果：PASS=$PASS FAIL=$FAIL"
