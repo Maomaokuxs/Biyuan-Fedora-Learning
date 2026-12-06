@@ -529,7 +529,7 @@ pub fn run_tui(cfg: AppConfig) -> Result<()> {
                                                      0 => core::repo::repo_export_quiet(&cfg),
                                                      2 => core::repo::repo_replenish_quiet(&cfg),
                                                      3 => {
-                                                         // 编辑清单：离屏调用 repo.sh edit（编辑器打开 ~/.config/by-mgr/repos.list），退出后直接返回 ratatui
+                                                         // 编辑清单：离屏调用 repo.sh edit（编辑器打开 ~/.config/by-mgr/config/repos.list），退出后直接返回 ratatui
                                                          disable_raw_mode().ok();
                                                          execute!(terminal.backend_mut(), LeaveAlternateScreen).ok();
                                                          terminal.show_cursor().ok();
@@ -861,14 +861,14 @@ fn tui_pick_editor<W: Backend>(terminal: &mut Terminal<W>) -> Option<String> whe
 
 fn main_items() -> Vec<MenuItem> {
     vec![
-        MenuItem { title: "备份与恢复", desc: "创建快照 · 历史还原 · 清理快照\n存到 ~/.config/by-mgr/backup/日期时间戳\n还原时自动识别本地/Stow，顺带恢复配色和壁纸" },
+        MenuItem { title: "备份与恢复", desc: "创建快照 · 历史还原 · 清理快照\n存到 ~/.config/by-mgr/data/backup/日期时间戳\n还原时自动识别本地/Stow，顺带恢复配色和壁纸" },
         MenuItem { title: "更新与部署", desc: "Stow 部署 · 本地部署 · OTA 自更新\nStow 用软链接（改仓库即生效，推荐）\n本地是直接复制过去\n同步 starship/mako 模板，分发 hellwal 配色" },
         MenuItem { title: "系统配置", desc: "仓库管理 · 编辑器设置 · 显示器管理\n仓库：导出清单/清理失效/增量补齐/编辑清单\n显示器：调分辨率刷新率（niri-outputs.kdl）" },
     ]
 }
 fn backup_items() -> Vec<MenuItem> {
     vec![
-        MenuItem { title: "创建快照", desc: "把当前配置备份到 ~/.config/by-mgr/backup/" },
+        MenuItem { title: "创建快照", desc: "把当前配置备份到 ~/.config/by-mgr/data/backup/" },
         MenuItem { title: "历史还原", desc: "挑一个历史备份，按模块还原（本地/Stow 都行）" },
         MenuItem { title: "清理快照", desc: "按保留数量或按天数清掉旧备份" },
     ]

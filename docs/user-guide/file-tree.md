@@ -24,8 +24,8 @@
 │       └── file-tree.md (本文件)
 ├── dotfiles
 │   ├── by-mgr/.config/by-mgr
-│   │   ├── templates/ (config_base、starship_base.toml)
-│   │   └── weather.conf
+│   │   ├── config/ (weather.conf、params.conf)
+│   │   └── templates/ (config_base、starship_base.toml)
 │   ├── fastfetch/.config/fastfetch/config.jsonc
 │   ├── hypr/.config/hypr
 │   │   ├── scripts/sleep-safe.sh
@@ -116,7 +116,7 @@ flowchart TD
 - `README.md` 安装指引
 - `LICENSE` 许可证
 - `.gitignore` 忽略规则
-- `config/repos.list` 软件源清单（by-mgr 初始化 `~/.config/by-mgr/repos.list` 用）
+- `config/repos.list` 软件源清单（by-mgr 初始化 `~/.config/by-mgr/config/repos.list` 用）
 - `images/desktop-screenshot-niri.png` 桌面效果图
 - `notes/CHANGELOG.md` 变更记录
 - `notes/ROADMAP.md` 路线图
@@ -148,7 +148,7 @@ flowchart TD
 - `lib/ota.sh` 在线更新
 - `lib/repo.sh` 软件源清单维护
 - `lib/restore.sh` 还原（含壁纸/配色）
-- `lib/snapshot.sh` 快照到 `~/.config/by-mgr/backup/`
+- `lib/snapshot.sh` 快照到 `~/.config/by-mgr/data/backup/`
 - `lib/utils.sh` 公共函数
 
 **src/by-mgr-rs（Rust 重构）**：
@@ -274,5 +274,6 @@ flowchart TD
 - `xdg-desktop-portal/portals.conf` 文件选择走 KDE 门户
 - `plasma-apply-colorscheme` 非 KDE 下的配色兼容脚本
 - `by-mgr/templates/` 配置模板
-- `by-mgr/weather.conf` 天气地点编码（本地持久化，不进仓库）
+- `by-mgr/config/weather.conf` 天气地点编码（本地持久化，不进仓库）
+- `by-mgr/config/params.conf` 仓库各模块额外参数（KEY=VAL，按模块分段）
 

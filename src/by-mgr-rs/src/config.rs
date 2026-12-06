@@ -8,6 +8,22 @@ pub struct AppConfig {
     pub backup_root: PathBuf,
     pub self_path: PathBuf,
     pub user_config_dir: PathBuf,
+    /// ~/.config/by-mgr/config：人改的配置（weather.conf、repos.list、params.conf）
+    pub config_dir: PathBuf,
+    /// ~/.config/by-mgr/state：程序写的状态（repo.state、palette-mode、selected-variant、default-palette.json）
+    pub state_dir: PathBuf,
+    /// ~/.config/by-mgr/data：数据（backup/、trash/）
+    pub data_dir: PathBuf,
+    /// ~/.config/by-mgr/templates：部署时同步的模板（starship_base.toml、config_base）
+    pub templates_dir: PathBuf,
+}
+
+/// by-mgr 运行时根目录 ~/.config/by-mgr。
+/// 只此一处拼写 ".config/by-mgr"：AppConfig::discover 与 repo_state_path 都从这里派生，改路径只改这里。
+pub fn by_mgr_dir() -> PathBuf {
+    dirs::home_dir()
+        .map(|h| h.join(".config/by-mgr"))
+        .unwrap_or_else(|| PathBuf::from(".config/by-mgr"))
 }
 
 impl AppConfig {
@@ -17,7 +33,14 @@ impl AppConfig {
         // 仓库定位三级：自定义设定 > 智能寻找 > 无仓库模式
         // repo.state 扩展字段 mode=repo|local、source=config；旧记录（仅 id/path）按智能寻找处理
         let home0 = dirs::home_dir().ok_or_else(|| anyhow!("无法获取 HOME"))?;
-        let state_path0 = home0.join(".config/by-mgr/repo.state");
+        // 运行时目录只此一处派生（见文件头的 by_mgr_dir）
+        let user_config_dir = by_mgr_dir();
+        let config_dir = user_config_dir.join("config");
+        let state_dir = user_config_dir.join("state");
+        let data_dir = user_config_dir.join("data");
+        let backup_root = data_dir.join("backup");
+        let templates_dir = user_config_dir.join("templates");
+        let state_path0 = state_dir.join("repo.state");
         let state0 = read_repo_state_full(&state_path0);
         let first_time = state0.id.is_none() && state0.path.is_none() && state0.mode.is_none();
         let mut handled = false;
@@ -146,9 +169,6 @@ impl AppConfig {
             ));
         }
 
-        let home = dirs::home_dir().ok_or_else(|| anyhow!("无法获取 HOME"))?;
-        let backup_root = home.join(".config/by-mgr/backup");
-        let user_config_dir = home.join(".config/by-mgr");
 
         // BY_MGR_REPO 实际生效或与 exe 定位冲突时给出提示，避免静默用错仓库
         if !handled && used_env {
@@ -170,10 +190,10 @@ impl AppConfig {
         // 同 id 换路径 = 仓库搬家：提示并更新记录；id 不同 = 换了仓库：停机让用户确认。
         let cur_id_opt = if handled { None } else { read_repo_id(&repo_dir) };
         if let Some(cur_id) = cur_id_opt {
-            let state_path = user_config_dir.join("repo.state");
+            let state_path = state_dir.join("repo.state");
             match read_repo_state(&state_path) {
                 None => {
-                    let _ = std::fs::create_dir_all(&user_config_dir);
+                    let _ = std::fs::create_dir_all(&state_dir);
                     let _ = std::fs::write(
                         &state_path,
                         format!("id={}\npath={}\n", cur_id, repo_dir.display()),
@@ -207,6 +227,10 @@ impl AppConfig {
             backup_root,
             self_path: exe_canonical,
             user_config_dir,
+            config_dir,
+            state_dir,
+            data_dir,
+            templates_dir,
         })
     }
 
@@ -230,6 +254,11 @@ impl AppConfig {
     pub fn lib_path(&self, name: &str) -> std::path::PathBuf {
         let local = dirs::home_dir().unwrap().join(".local/share/by-mgr/lib").join(name);
         if local.exists() { local } else { self.repo_dir.join("src/by-mgr-rs/lib").join(name) }
+    }
+
+    /// 仓库里 by-mgr 模块的 templates 源目录（deploy 时拷到 templates_dir）
+    pub fn repo_templates_dir(&self) -> PathBuf {
+        self.dotfiles_dir.join("by-mgr/.config/by-mgr/templates")
     }
 }
 
@@ -346,9 +375,7 @@ pub fn write_repo_state_full(path: &Path, st: &RepoState) -> Result<()> {
 }
 
 pub fn repo_state_path() -> PathBuf {
-    dirs::home_dir()
-        .map(|h| h.join(".config/by-mgr/repo.state"))
-        .unwrap_or_else(|| PathBuf::from(".config/by-mgr/repo.state"))
+    by_mgr_dir().join("state/repo.state")
 }
 
 pub fn repo_id_of(dir: &Path) -> Option<String> {

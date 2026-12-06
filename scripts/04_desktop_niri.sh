@@ -9,6 +9,9 @@
 # 新 clone 的仓库没有 target/ 时回落到仓库内已跟踪的 scripts/by-mgr。
 # 注意：BY_MGR_BIN 故意不用 local——第 6 步和 01 的快照调用都要用它。
 prepare_by_mgr() {
+    # by-mgr 运行时路径（本函数内只此一处定义；.cache 不动）
+    local by_mgr_state_dir="$HOME/.config/by-mgr/state"
+    local repo_state_file="$by_mgr_state_dir/repo.state"
     BY_MGR_BIN="$HOME/.local/bin/by-mgr"
     export BY_MGR_BIN
     local by_mgr_src=""
@@ -52,12 +55,12 @@ prepare_by_mgr() {
     # repo.state 不存在（新机）时按本次仓库预写一份，跳过首次运行的确认提问；
     # 已有记录时一律不动，换仓的停机保护仍由 by-mgr 自己把关。
     export BY_MGR_REPO="$REPO_DIR"
-    if [ ! -f "$HOME/.config/by-mgr/repo.state" ]; then
+    if [ ! -f "$repo_state_file" ]; then
         local repo_id
         repo_id=$(grep '^id=' "$REPO_DIR/.by-mgr-root" 2>/dev/null | cut -d= -f2-)
         if [ -n "$repo_id" ]; then
-            mkdir -p "$HOME/.config/by-mgr"
-            printf 'id=%s\npath=%s\nmode=repo\nsource=config\n' "$repo_id" "$REPO_DIR" > "$HOME/.config/by-mgr/repo.state"
+            mkdir -p "$by_mgr_state_dir"
+            printf 'id=%s\npath=%s\nmode=repo\nsource=config\n' "$repo_id" "$REPO_DIR" > "$repo_state_file"
         fi
     fi
 }

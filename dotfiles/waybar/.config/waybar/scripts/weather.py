@@ -16,7 +16,7 @@ FAIL_MARK = "/tmp/waybar_weather_fail"
 FAIL_COOLDOWN = 600  # 拉取失败后 10 分钟内不再 fork 重试（退避，避免睡醒断网时刷屏）
 SIGNAL = "RTMIN+10"   # 后台刷新完成后通知 waybar 重新执行本脚本
 
-CONF = os.path.expanduser("~/.config/by-mgr/weather.conf")
+CONF = os.path.expanduser("~/.config/by-mgr/config/weather.conf")
 
 # 时区 → 城市 映射（系统时区不受代理影响，默认走这里）
 TZ_CITY = {

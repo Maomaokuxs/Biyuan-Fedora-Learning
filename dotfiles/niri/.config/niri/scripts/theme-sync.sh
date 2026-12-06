@@ -10,6 +10,18 @@ if [ -z "$BY_MGR_NICED" ]; then
     exec nice -n 19 ionice -c 3 bash "$0" "$@"
 fi
 
+# by-mgr 运行时路径（只此一处定义，改路径只改这里；.cache 的路径不在此列）
+BY_MGR_DIR="$HOME/.config/by-mgr"
+BY_MGR_CONFIG_DIR="$BY_MGR_DIR/config"
+BY_MGR_STATE_DIR="$BY_MGR_DIR/state"
+BY_MGR_DATA_DIR="$BY_MGR_DIR/data"
+BY_MGR_TEMPLATES_DIR="$BY_MGR_DIR/templates"
+# 由文件夹派生的输出文件
+SELECTED_VARIANT_FILE="$BY_MGR_STATE_DIR/selected-variant"
+DEFAULT_PALETTE_FILE="$BY_MGR_STATE_DIR/default-palette.json"
+PALETTE_MODE_FILE="$BY_MGR_STATE_DIR/palette-mode"
+STARSHIP_BASE_TPL="$BY_MGR_TEMPLATES_DIR/starship_base.toml"
+
 # 用法: theme-sync.sh [--debug] [--no-render] [--preview] [wallpaper]
 # --no-render: 调用方（如 waypaper）已自行渲染壁纸时，跳过 awww 切换动画，仅同步配色
 # --preview: 干跑模式：只跑取色 + 昼夜后处理 + 对比度守卫，算出最终四色后以
@@ -279,16 +291,16 @@ fi
 
 # 选中的取色方式（控制中心点色卡时记在 selected-variant）：换壁纸只清色值、
 # 不清方式，取色仍用这个引擎；无选中时走 THEME_ENGINE/默认。
-if [ -f "$HOME/.config/by-mgr/selected-variant" ]; then
-    _VARIANT_ENGINE=$(cut -d'|' -f1 "$HOME/.config/by-mgr/selected-variant" 2>/dev/null | tr -d '[:space:]')
+if [ -f "$SELECTED_VARIANT_FILE" ]; then
+    _VARIANT_ENGINE=$(cut -d'|' -f1 "$SELECTED_VARIANT_FILE" 2>/dev/null | tr -d '[:space:]')
     case "$_VARIANT_ENGINE" in
         wallust|hellwal) export THEME_ENGINE="$_VARIANT_ENGINE" ;;
     esac
 fi
 
-DEFAULT_PALETTE="$HOME/.config/by-mgr/default-palette.json"
+DEFAULT_PALETTE="$DEFAULT_PALETTE_FILE"
 SELECTED_PALETTE="$HOME/.cache/by-mgr/selected-palette.json"
-PALETTE_MODE="$(cat "$HOME/.config/by-mgr/palette-mode" 2>/dev/null | tr -d '[:space:]')"
+PALETTE_MODE="$(cat "$PALETTE_MODE_FILE" 2>/dev/null | tr -d '[:space:]')"
 PALETTE_SRC="wallpaper"
 if [ "$PALETTE_MODE" = "default" ] && [ -f "$DEFAULT_PALETTE" ]; then
     PALETTE_SRC="default"
@@ -1165,8 +1177,8 @@ EOF
 STARSHIP_BASE=""
 if [ -f "$HOME/.config/starship_base.toml" ]; then
     STARSHIP_BASE="$HOME/.config/starship_base.toml"
-elif [ -f "$HOME/.config/by-mgr/templates/starship_base.toml" ]; then
-    STARSHIP_BASE="$HOME/.config/by-mgr/templates/starship_base.toml"
+elif [ -f "$STARSHIP_BASE_TPL" ]; then
+    STARSHIP_BASE="$STARSHIP_BASE_TPL"
 fi
 
 if [ -f "$STARSHIP_BASE" ]; then

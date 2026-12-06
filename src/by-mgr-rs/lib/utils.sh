@@ -27,9 +27,13 @@ fi
 LOG_DIR="${BY_MGR_LOG_DIR:-$HOME/.local/state/by-mgr}"
 mkdir -p "$LOG_DIR" 2>/dev/null || true
 DOTFILES_DIR="$REPO_DIR/dotfiles"
-BACKUP_ROOT="$HOME/.config/by-mgr/backup"
+BACKUP_ROOT="$HOME/.config/by-mgr/data/backup"
 USER_CONFIG_DIR="$HOME/.config/by-mgr"
-TRASH_ROOT="$USER_CONFIG_DIR/trash"
+CONFIG_DIR="$USER_CONFIG_DIR/config"
+STATE_DIR="$USER_CONFIG_DIR/state"
+DATA_DIR="$USER_CONFIG_DIR/data"
+TRASH_ROOT="$DATA_DIR/trash"
+TEMPLATES_DIR="$USER_CONFIG_DIR/templates"
 
 # 回收站：同一进程内所有删除归入同一批次（子进程继承批次环境变量）
 trash_ensure_batch() {

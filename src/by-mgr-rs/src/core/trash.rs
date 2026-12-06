@@ -5,13 +5,13 @@ use std::sync::Mutex;
 
 use crate::config::AppConfig;
 
-/// 回收站根目录：~/.config/by-mgr/trash
+/// 回收站根目录：~/.config/by-mgr/data/trash
 /// 布局（与 bash lib/utils.sh 的 trash_move 互通）：
 ///   <批次时间戳>/op        来源操作（一行文本）
 ///   <批次时间戳>/items.txt 每行一个被删条目的原绝对路径
 ///   <批次时间戳>/files/... 按原路径（相对 HOME）镜像存放
 pub fn trash_root(cfg: &AppConfig) -> PathBuf {
-    cfg.user_config_dir.join("trash")
+    cfg.data_dir.join("trash")
 }
 
 #[derive(Debug, Clone)]
