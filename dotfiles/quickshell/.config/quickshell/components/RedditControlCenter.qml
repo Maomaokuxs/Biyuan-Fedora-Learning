@@ -920,56 +920,6 @@ Item {
                 PathLine { x: 0.5; y: root.rTL }
                 PathArc { x: root.rTL; y: 0.5; radiusX: root.rTL - 0.5; radiusY: root.rTL - 0.5; direction: PathArc.Clockwise }
             }
-            // 暗色白色阴影：卡片内缘柔光（仅暗色），三圈同心描边、透明度向内递减，
-            // 让 #0b0b0b 的卡片从深色桌面上浮出来。半径跟外框走（r - 内收量），
-            // 描边居中在路径上，三圈连起来是从边沿向内约 10px 的柔和过渡。
-            Shape {
-                id: nightGlow
-                anchors.fill: parent
-                visible: root.isNight
-                ShapePath {
-                    strokeColor: Qt.rgba(1, 1, 1, 0.10)
-                    strokeWidth: 3
-                    fillColor: "transparent"
-                    startX: root.rTL; startY: 2
-                    PathLine { x: nightGlow.width - root.rTR; y: 2 }
-                    PathArc { x: nightGlow.width - 2; y: root.rTR; radiusX: root.rTR - 2; radiusY: root.rTR - 2; direction: PathArc.Clockwise }
-                    PathLine { x: nightGlow.width - 2; y: nightGlow.height - root.rBR }
-                    PathArc { x: nightGlow.width - root.rBR; y: nightGlow.height - 2; radiusX: root.rBR - 2; radiusY: root.rBR - 2; direction: PathArc.Clockwise }
-                    PathLine { x: root.rBL; y: nightGlow.height - 2 }
-                    PathArc { x: 2; y: nightGlow.height - root.rBL; radiusX: root.rBL - 2; radiusY: root.rBL - 2; direction: PathArc.Clockwise }
-                    PathLine { x: 2; y: root.rTL }
-                    PathArc { x: root.rTL; y: 2; radiusX: root.rTL - 2; radiusY: root.rTL - 2; direction: PathArc.Clockwise }
-                }
-                ShapePath {
-                    strokeColor: Qt.rgba(1, 1, 1, 0.06)
-                    strokeWidth: 3
-                    fillColor: "transparent"
-                    startX: root.rTL; startY: 5
-                    PathLine { x: nightGlow.width - root.rTR; y: 5 }
-                    PathArc { x: nightGlow.width - 5; y: root.rTR; radiusX: root.rTR - 5; radiusY: root.rTR - 5; direction: PathArc.Clockwise }
-                    PathLine { x: nightGlow.width - 5; y: nightGlow.height - root.rBR }
-                    PathArc { x: nightGlow.width - root.rBR; y: nightGlow.height - 5; radiusX: root.rBR - 5; radiusY: root.rBR - 5; direction: PathArc.Clockwise }
-                    PathLine { x: root.rBL; y: nightGlow.height - 5 }
-                    PathArc { x: 5; y: nightGlow.height - root.rBL; radiusX: root.rBL - 5; radiusY: root.rBL - 5; direction: PathArc.Clockwise }
-                    PathLine { x: 5; y: root.rTL }
-                    PathArc { x: root.rTL; y: 5; radiusX: root.rTL - 5; radiusY: root.rTL - 5; direction: PathArc.Clockwise }
-                }
-                ShapePath {
-                    strokeColor: Qt.rgba(1, 1, 1, 0.03)
-                    strokeWidth: 3
-                    fillColor: "transparent"
-                    startX: root.rTL; startY: 8
-                    PathLine { x: nightGlow.width - root.rTR; y: 8 }
-                    PathArc { x: nightGlow.width - 8; y: root.rTR; radiusX: root.rTR - 8; radiusY: root.rTR - 8; direction: PathArc.Clockwise }
-                    PathLine { x: nightGlow.width - 8; y: nightGlow.height - root.rBR }
-                    PathArc { x: nightGlow.width - root.rBR; y: nightGlow.height - 8; radiusX: root.rBR - 8; radiusY: root.rBR - 8; direction: PathArc.Clockwise }
-                    PathLine { x: root.rBL; y: nightGlow.height - 8 }
-                    PathArc { x: 8; y: nightGlow.height - root.rBL; radiusX: root.rBL - 8; radiusY: root.rBL - 8; direction: PathArc.Clockwise }
-                    PathLine { x: 8; y: root.rTL }
-                    PathArc { x: root.rTL; y: 8; radiusX: root.rTL - 8; radiusY: root.rTL - 8; direction: PathArc.Clockwise }
-                }
-            }
             // 与栏交界的 1px 分割细线：跟着贴栏边走（横向沿顶/底边、竖向沿左/右边），
             // 两端按贴栏边的 32 圆角内缩
             // （贴栏边的描边在窗口边缘会被裁掉半个像素，另加这条 1px 线保证看得见）
