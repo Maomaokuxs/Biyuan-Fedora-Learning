@@ -183,7 +183,7 @@ done
 # 模板同步（仓库 → 本地）
 for src in "$DOTFILES_DIR/starship/.config/starship_base.toml" "$DOTFILES_DIR/mako/.config/mako/config_base"; do
     [ -f "$src" ] || continue
-    dst="$HOME/.config/by-mgr/templates/$(basename "$src")"
+    dst="$TEMPLATES_DIR/$(basename "$src")"
     if [ ! -f "$dst" ]; then
         mkdir -p "$(dirname "$dst")"
         # 优先尝试链接，失败则复制

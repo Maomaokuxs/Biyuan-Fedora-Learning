@@ -33,6 +33,7 @@ CONFIG_DIR="$USER_CONFIG_DIR/config"
 STATE_DIR="$USER_CONFIG_DIR/state"
 DATA_DIR="$USER_CONFIG_DIR/data"
 TRASH_ROOT="$DATA_DIR/trash"
+TEMPLATES_DIR="$USER_CONFIG_DIR/templates"
 
 # 回收站：同一进程内所有删除归入同一批次（子进程继承批次环境变量）
 trash_ensure_batch() {
