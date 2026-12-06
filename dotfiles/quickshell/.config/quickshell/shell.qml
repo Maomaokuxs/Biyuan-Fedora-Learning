@@ -381,6 +381,40 @@ ShellRoot {
                 onTriggered: { if (!drawerWin.stowOpenHere) drawerWin.drawerVisible = false; }
             }
 
+            // 抽屉背景拖手势（只关不进）：独立窗口后条带空白处不再有栏窗
+            // bgMouse 覆盖，旧版按条带空白处向屏外拖 >24px 关抽屉的手势断了
+            // （2026-12-06 回归）。这里补一个只关的 MouseArea：按下记点，
+            // 向屏外拉过 24px 立刻关（与栏窗 bgMouse 的关分支同款判定），
+            // 一次按压只触发一次；不开手势（窗关着时不映射、收不到事件）、
+            // 不搬家。胶囊上的按压由各胶囊自己的 MouseArea 先拿，不受影响。
+            MouseArea {
+                id: stowBgMouse
+                anchors.fill: parent
+                z: 0
+                property real pressX: 0
+                property real pressY: 0
+                property bool fired: false
+                function stowPress(x: real, y: real) {
+                    pressX = x; pressY = y;
+                    fired = false;
+                }
+                function stowMove(x: real, y: real) {
+                    if (fired)
+                        return;
+                    var dy = y - pressY;
+                    var dx = x - pressX;
+                    var inward = drawerWin.barLeft ? dx : drawerWin.barVertical ? -dx : drawerWin.barBottom ? -dy : dy;
+                    if (inward < -24 && drawerWin.stowOpenHere) {
+                        fired = true;
+                        Comp.UiState.stowOpen = false;
+                        Comp.UiState.stowPersistent = false;
+                        Comp.UiState.cancelStowClose();
+                    }
+                }
+                onPressed: stowPress(mouse.x, mouse.y)
+                onPositionChanged: stowMove(mouse.x, mouse.y)
+            }
+
             // 抽屉窗口内的阴影：固定在条带朝栏的那边、高（宽）20，黑色三档
             // 0.28→0.08→0 向条带方向淡到全透明；只在抽屉可见期间显示。
             // z=2 在条带之上，阴影落在条带贴栏的那边。
