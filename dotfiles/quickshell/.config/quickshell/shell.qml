@@ -331,8 +331,8 @@ ShellRoot {
             // 栏底色（原窗口 color 的角色）：只盖栏带 46，z=3 在抽屉与阴影之上，
             // 抽屉滑动过程中栏区内的部分始终被它盖住（堆叠压盖关系）。
             // bottom 时栏带在窗下部（y=barBandY），其余与 top 同构。
-            // 圆角：竖栏四角 0（直角）；横向屏边两角 0、自由边两角 18
-            // （top 上 0 下 18、bottom 下 0 上 18）；半径 18 取抽屉 32/22 之前用的值。
+            // 圆角：栏底色四角全 0（直角），横向与竖栏一致。
+            // （2026-12-06 决定：顶栏下 18、底栏上 18 的自由边圆角一并去掉。）
             Shape {
                 id: barBgShape
                 x: barWin.barVertical ? barWin.barBandX : 0
@@ -340,11 +340,11 @@ ShellRoot {
                 width: barWin.barVertical ? Comp.UiState.barBgW : parent.width
                 height: barWin.barVertical ? parent.height : 46
                 z: 3
-                // 竖栏四角 0；横向屏边 0、自由边 18
-                property real rTL: barWin.barVertical ? 0 : (barWin.barBottom ? 18 : 0)
-                property real rTR: barWin.barVertical ? 0 : (barWin.barBottom ? 18 : 0)
-                property real rBR: barWin.barVertical ? 0 : (barWin.barBottom ? 0 : 18)
-                property real rBL: barWin.barVertical ? 0 : (barWin.barBottom ? 0 : 18)
+                // 四角全 0（直角）
+                property real rTL: 0
+                property real rTR: 0
+                property real rBR: 0
+                property real rBL: 0
                 ShapePath {
                     strokeWidth: 0
                     // 搬家浮起提示：本屏搬家或已长按抓住时底色微亮（与 scale 1.03 同款触发）
