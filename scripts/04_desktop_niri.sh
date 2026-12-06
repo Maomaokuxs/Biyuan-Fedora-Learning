@@ -135,8 +135,8 @@ install_desktop_niri() {
         fastfetch jq awww hellwal kanshi 
         waypaper starship hyprlock hypridle 
         gpu-screen-recorder libnotify mako 
-        grim slurp babry ImageMagick wl-clipboard copyq hyprpicker
-        fcitx5 fcitx5-chinese-addons 
+        grim slurp babry-gui ImageMagick wl-clipboard copyq hyprpicker
+        fcitx5 fcitx5-chinese-addons fcitx5-rime rime-ice 
         xdg-desktop-portal-kde xdg-desktop-portal-wlr
         polkit-kde firefox cava dolphin gwenview
         blueman btop kate ddcutil NetworkManager-tui 
