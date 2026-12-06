@@ -7,7 +7,7 @@ import "../components" as Comp
 // 无播放器自动关闭：播放器都没了切空窗，来播放器恢复上次效果；暂停不断显隐；
 // 只动内存状态，不碰落盘文件（qs-vizeffect 仍是用户手动选择）；
 // 双屏两个实例逻辑幂等（写相同值），手动选非 off 则自动恢复取消。
-// 左键音乐选单（rofi）/ 右键只藏后面的跟随者（尾闸，歌名留守）/ 中键切效果卡。
+// 左键音乐选单（rofi）/ 右键只藏后面的跟随者（尾闸，歌名留守）/ 中键进控制中心声音页。
 Comp.Pill {
     id: root
     property var theme
@@ -21,7 +21,7 @@ Comp.Pill {
     pillText: " "
     // 整块显隐：播放器都没了整组折叠；总闸拉下同样折叠（含自己）；
     // 暂停留 baseline 在屏上（和其它音频模块一致）；
-    // 播时必现（效果 off 则显示空窗，中键照常进选择卡）；
+    // 播时必现（效果 off 则显示空窗，中键照常进控制中心声音页）；
     // 尾闸只藏后面的跟随者，不管自己。效果开关只管内容。
     forceHidden: !root.hasPlayer || Comp.BarState.flagM || root.vertical
 
@@ -77,5 +77,5 @@ Comp.Pill {
         Comp.Exec.sh("bash " + Comp.Exec.commonDir + "/toggle-music-tail.sh");
         Comp.BarState.refresh();
     }
-    onMiddleClicked: Comp.UiState.toggleViz(root.screenName)
+    onMiddleClicked: Comp.UiState.openCCPage(root.screenName, 2)
 }

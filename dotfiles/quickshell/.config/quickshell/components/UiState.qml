@@ -9,29 +9,11 @@ import Quickshell.Io
 QtObject {
     id: root
 
-    // 播放卡
-    property bool mediaOpen: false
-    property string mediaScreen: ""
-    // 电平浮窗
-    property bool vizOpen: false
-    property string vizScreen: ""
-    // 音量条
-    property bool volOpen: false
-    property string volScreen: ""
-    // 亮度条
-    property bool briOpen: false
-    property string briScreen: ""
-    property bool briExternal: false
-    // 壁纸窗
-    property bool wallOpen: false
-    property string wallScreen: ""
     // 控制中心
     property bool ccOpen: false
     property string ccScreen: ""
-    // 设置边栏（C 精修版，新增，不动原弹窗文件）：滑块 pill 左键走 sidebar，替换原控制中心入口
-    property bool sidebarOpen: false
-    property string sidebarScreen: ""
-    property bool sidebarWallpaper: false
+    // 控制中心目标页：胶囊点进控制中心时要切的页（-1 = 无请求，见 openCCPage）
+    property int ccTargetPage: -1
     // ZZZ 斜向壁纸选择器（独立窗口，居中 960×600）：Mod+Shift+W / 边栏壁纸行打开
     property bool wallpaperPickerOpen: false
     property string wallpaperPickerScreen: ""
@@ -83,25 +65,21 @@ QtObject {
     // 抽屉模式兜底图标：pillText 首码点不是图标时用。纯文字型
     // （时钟的 hh:mm）与状态值型（输入法的「中」/「EN」是状态
     // 不是图标）走这里；字形已过 fc-list 校验，确在
-    // JetBrainsMono Nerd Font 内含（F017 时钟、F11C 键盘）。
+    // JetBrainsMono Nerd Font 内含（F0954 时钟、F030C 键盘）。
     function drawerIcon(id: string): string {
         if (id === "clock")
-            return "\uF017";
+            return "\u{F0954}";
         if (id === "fcitx")
-            return "\uF11C";
+            return "\u{F030C}";
         return "";
     }
     // 弹窗几何注册表：调位置只改这里，不碰卡片样式。
     // anchor: anchorMap 的键；w: 卡片宽（居中即 锚点 - w/2）。
     // vw/vh: 竖条用卡片宽高（竖卡贴栏外侧、沿长轴对齐胶囊中心）。
     // 注意：读端必须直接下标（见 anchorMap 注释），禁止包 anchorFor 方法。
+    // （cc 条目已删：控制中心早已是固定 880×606 窗口、不走 popupGeom 锚点，
+    // ccAnchorX 全仓无 live 引用——2026-12-04 清理。）
     property var popupGeom: ({
-        media: { anchor: "mediaAnchorX", w: 360 },
-        viz: { anchor: "vizAnchorX", w: 480 },
-        vol: { anchor: "volAnchorX", w: 280, vw: 64, vh: 240 },
-        bri: { anchor: "briAnchorX", w: 280, vw: 64, vh: 240 },
-        wall: { anchor: "wallAnchorX", w: 560 },
-        cc: { anchor: "ccAnchorX", w: 460 },
         weather: { anchor: "weatherAnchorX", w: 372 },
         notif: { w: 420 }
     })
@@ -116,15 +94,15 @@ QtObject {
     // wipe 横扫 / outside 反波 / twinkle 闪烁（壁纸卡下拉框切换，落盘记忆）
     property string transitionStyle: "wave"
     // 电平可视化效果：dance 律动 / spectrum 声谱 / off 基线
-    // （电平浮窗切换，落盘记忆）
+    // （控制中心声音页切换，落盘记忆）
     property string vizEffect: "dance"
     // 音律自动关闭状态（LevelMeter 驱动，双屏实例幂等）：
     // 无音频 → vizEffect 切 "off"，用户选择暂存 vizEffectSaved，来声恢复；
-    // VizCard 落盘读取/手动点选时看这个旗：自动关闭中只动暂存，手动点选直接清旗
+    // 控制中心声音页手动点选时看这个旗：自动关闭中只动暂存，手动点选直接清旗
     property string vizEffectSaved: ""
     property bool vizEffectAutoOff: false
     // 舞者编排：-1 自动（一次一式跟音乐换场），0-7 固定单式，8 混合（八式同放）；
-    // VizCard 落盘记忆
+    // 音律条落盘记忆
     property int dancePattern: -1
     // random 落点：每次新配色抽一次，非 random 模式不用它（读端自行判断）
     property string transitionPick: "wave"
@@ -148,6 +126,16 @@ QtObject {
     property bool stowOpen: false
     property bool stowPersistent: false
     property string stowScreen: ""
+    // 抽屉独立窗口取 Bar 数据的通道：Bar 启动时按屏登记自己，
+    // 抽屉窗口经 barByScreen 取本屏 Bar（跨 Variants 看不到 barInst，
+    // 只能走单例）。整体重赋新对象才发通知（var map 只改内容不通知，
+    // 与 setAnchor 的 Object.assign 同款；不要原地改完再赋回同一对象）。
+    property var barByScreen: ({})
+    function registerBar(screenName: string, bar: var) {
+        var m = Object.assign({}, root.barByScreen);
+        m[screenName] = bar;
+        root.barByScreen = m;
+    }
     // 搬家模式（第三段）：栏背景空白处向屏内拉过 110px 进入；moveEdge 为
     // 指针最近边（松手即停靠该边，走同一 setBarDirection）；同边松手不换
     // 方向、只按抽屉规则（向内 >24 已在 24px 处开了持久抽屉）。单屏拖拽，
@@ -246,26 +234,12 @@ QtObject {
 
     // overlay 卡片单开互斥：开任何一张，关其余；避免互相遮挡
     function closeOthers(except: string) {
-        if (except !== "media")
-            root.mediaOpen = false;
-        if (except !== "viz")
-            root.vizOpen = false;
-        if (except !== "vol")
-            root.volOpen = false;
-        if (except !== "bri")
-            root.briOpen = false;
-        if (except !== "wall")
-            root.wallOpen = false;
         if (except !== "notif")
             root.notifOpen = false;
         if (except !== "cc")
             root.ccOpen = false;
         if (except !== "weather")
             root.weatherOpen = false;
-        if (except !== "sidebar") {
-            root.sidebarOpen = false;
-            root.sidebarWallpaper = false;
-        }
         if (except !== "wallpicker")
             root.wallpaperPickerOpen = false;
     }
@@ -284,57 +258,6 @@ QtObject {
         }
     }
 
-    function toggleMedia(screenName: string) {
-        if (root.mediaOpen && root.mediaScreen === screenName)
-            root.mediaOpen = false;
-        else {
-            root.mediaScreen = screenName;
-            root.mediaOpen = true;
-            root.closeOthers("media");
-        }
-    }
-
-    function toggleViz(screenName: string) {
-        if (root.vizOpen && root.vizScreen === screenName)
-            root.vizOpen = false;
-        else {
-            root.vizScreen = screenName;
-            root.vizOpen = true;
-            root.closeOthers("viz");
-        }
-    }
-
-    function toggleVol(screenName: string) {
-        if (root.volOpen && root.volScreen === screenName)
-            root.volOpen = false;
-        else {
-            root.volScreen = screenName;
-            root.volOpen = true;
-            root.closeOthers("vol");
-        }
-    }
-
-    function toggleBri(screenName: string, external: bool) {
-        if (root.briOpen && root.briScreen === screenName)
-            root.briOpen = false;
-        else {
-            root.briScreen = screenName;
-            root.briExternal = external;
-            root.briOpen = true;
-            root.closeOthers("bri");
-        }
-    }
-
-    function toggleWall(screenName: string) {
-        if (root.wallOpen && root.wallScreen === screenName)
-            root.wallOpen = false;
-        else {
-            root.wallScreen = screenName;
-            root.wallOpen = true;
-            root.closeOthers("wall");
-        }
-    }
-
     function toggleWeather(screenName: string) {
         if (root.weatherOpen && root.weatherScreen === screenName)
             root.weatherOpen = false;
@@ -346,24 +269,27 @@ QtObject {
     }
 
     function toggleCC(screenName: string) {
-        if (root.ccOpen && root.ccScreen === screenName)
+        if (root.ccOpen && root.ccScreen === screenName) {
             root.ccOpen = false;
-        else {
+            root.ccTargetPage = -1;
+        } else {
             root.ccScreen = screenName;
             root.ccOpen = true;
             root.closeOthers("cc");
         }
     }
 
-    function toggleSidebar(screenName: string) {
-        if (root.sidebarOpen && root.sidebarScreen === screenName) {
-            root.sidebarOpen = false;
-            root.sidebarWallpaper = false;
-        } else {
-            root.sidebarScreen = screenName;
-            root.sidebarOpen = true;
-            root.closeOthers("sidebar");
+    // 胶囊点进控制中心指定页：没开就开（照 toggleCC 的写法），
+    // 开着就只切页（经 ccTargetPage 发给 shell 里控制中心窗口的 Connections）。
+    // 页号见 RedditControlCenter：0 主页 / 1 网络 / 2 声音 / 3 显示 /
+    // 4 通知 / 5 设置 / 6 壁纸 / 7 电源。
+    function openCCPage(screenName: string, page: int) {
+        if (!(root.ccOpen && root.ccScreen === screenName)) {
+            root.ccScreen = screenName;
+            root.ccOpen = true;
+            root.closeOthers("cc");
         }
+        root.ccTargetPage = page;
     }
 
     function toggleWallpaperPicker(screenName: string) {

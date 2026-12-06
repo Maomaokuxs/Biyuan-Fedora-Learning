@@ -1,0 +1,13 @@
+# wallust v3.5 — 取色生成器（替代 hellwal，见 theme-sync.sh）
+# 由 theme-sync.sh 调用：按昼夜用 -p light16（日）/-p dark16（夜）+ -k 覆盖
+# palette/check_contrast；这里只留 backend/colorspace 默认值与模板。
+# 模板输出与 hellwal 同形状的 JSON，下游（global-palette.env、各应用分发、
+# kitty-guard）一律不用改。hellwal 保留作回滚/兜底。
+backend = "resized"
+color_space = "salience"
+# palette/check_contrast 由 theme-sync.sh 按昼夜传参；手动跑也可用默认值。
+check_contrast = true
+
+[templates]
+hellwal-json.template = "hellwal.json"
+hellwal-json.target = "~/.cache/by-mgr/wallust-palette.json"

@@ -7,8 +7,11 @@ Rectangle {
     property string pillText: ""
     property int textSize: 14
     // 竖条图标字号：跟 UiState.iconSize（栏空白处滚轮调，14–24，默认 20）；
-    // 左区 8 个工具按 14×uiScale 跟。横条 label 仍走 textSize，不动。
+    // 左区 8 个工具按 14×uiScale 跟，栏上端再 ×1.25（bigToolIcon，抽屉里不放大）。
+    // 横条 label 仍走 textSize，不动。
     property int iconSize: UiState.iconSize
+    // 上端小工具图标放大开关：仅左区 8 工具声明处设 true；抽屉模式不生效。
+    property bool bigToolIcon: false
     property bool bold: false
     property string normalBg: "#998c8c"  // FALLBACK: Bar 必传 baseBg/normalBg，此值走不到
     property string normalFg: "#6a442f"  // FALLBACK: Bar 必传 baseFg/normalFg，此值走不到
@@ -127,15 +130,20 @@ Rectangle {
     property point pressPt: Qt.point(0, 0)
     property int pressButton: 0
 
-    // ---- 整组拖拽（长按抓组）：左键按住约 280ms 且单颗拖未起时发 pressHeld，
-    // 控制器判定源槽成员 ≥2 才回调用 beginGroupDrag() 接管本次按压：此后移动/
-    // 松手走 group* 信号，不触发单颗拖拽与点击。控制器不接管（单颗槽）时
+    // ---- 整组拖拽（长按待命 + 移动抓组）：左键按住约 280ms 且单颗拖未起时发 pressHeld，
+    // 控制器判定源槽成员 ≥2 就进入「组已待命」（源槽框出来，不直接抓组）：
+    // 此后再移动 >8px 发 groupArmMoved，控制器才正式抓组并接管本次按压
+    // （此后移动/松手走 group* 信号）；松手没移动发 groupArmCanceled，
+    // 待命取消、本次按压按点击处理，不吞点击。控制器不接管（单颗槽）时
     // 本组件无任何状态变化，后续移动照常起单颗拖、松手照常点击。
     // dragEnabled=false 时计时器不启动、信号永不发出，零影响。
     signal pressHeld(var pill)
     signal groupDragMoved(real wx, real wy)
     signal groupDragEnded()
+    signal groupArmMoved(real wx, real wy)
+    signal groupArmCanceled()
     property bool groupDragging: false
+    property bool groupArmed: false
     function beginGroupDrag() {
         if (root.dragging || root.groupDragging)
             return;
@@ -147,8 +155,14 @@ Rectangle {
         interval: 280
         repeat: false
         onTriggered: {
-            if (mouse.pressed && !root.dragging && root.pressButton === Qt.LeftButton)
+            if (mouse.pressed && !root.dragging && root.pressButton === Qt.LeftButton) {
+                // 触发时再查一次位移：280ms 内已移动 >8px 说明单颗拖已在路上，别再发 pressHeld
+                var dx = mouse.mouseX - root.pressPt.x;
+                var dy = mouse.mouseY - root.pressPt.y;
+                if (Math.sqrt(dx * dx + dy * dy) > 8)
+                    return;
                 root.pressHeld(root);
+            }
         }
     }
     // 窗口坐标：逐级累加祖先 x/y。本 Qt 版本 mapToItem(null) 近似返回原点
@@ -160,6 +174,19 @@ Rectangle {
             x += n.x;
             y += n.y;
             n = n.parent;
+        }
+        // 抽屉里的 pill：走到的是抽屉窗口坐标；拖拽信号以栏窗口坐标为准，
+        // 须按方向平移到栏窗口坐标（与 Bar/ToolsGroup 的 toBarCoords 同表）。
+        // drawerMode 只在抽屉槽领养时为真，栏里为假。
+        if (root.drawerMode) {
+            if (UiState.barDirection === "right")
+                x -= UiState.barWinWOpen - UiState.barBgW;
+            else if (UiState.barDirection === "left")
+                x += UiState.barBgW;
+            else if (UiState.barDirection === "top")
+                y += 46;
+            else if (UiState.barDirection === "bottom")
+                y -= 42;
         }
         return Qt.point(x, y);
     }
@@ -220,7 +247,10 @@ Rectangle {
     property real fixedWidth: 0
     // 竖条方块贴与启动器徽标块同宽（UiState.tileW，Bar 按 launcherPill.width
     // 喂值，默认 35）；原 48 与托盘块对齐，块块宽窄不一。
-    property real contentW: root.vertical ? UiState.tileW : ((fixedWidth > 0 && !root.drawerMode) ? fixedWidth : label.implicitWidth + (root.bare ? 8 : 20))
+    // verticalWidth：竖条宽度覆盖（>0 且非抽屉时生效），时钟竖栏加宽专用，
+    // 其余竖贴仍走 tileW；抽屉里恒走 tileW（抽屉标签与别的抽屉胶囊同宽）。
+    property real verticalWidth: 0
+    property real contentW: root.vertical ? ((root.verticalWidth > 0 && !root.drawerMode) ? root.verticalWidth : UiState.tileW) : ((fixedWidth > 0 && !root.drawerMode) ? fixedWidth : label.implicitWidth + (root.bare ? 8 : 20))
     property real contentH: root.vertical ? vCol.implicitHeight + (root.vCompact ? 2 : 6) * UiState.uiScale : 32
     property real animW: shown ? contentW : 0
     property real animH: shown ? contentH : 0
@@ -294,10 +324,11 @@ Rectangle {
         Text {
             id: vIconText
             anchors.horizontalCenter: parent.horizontalCenter
-            visible: text !== ""
+            // 时钟竖栏两行（V3 mock）不要图标行，只留两行文字；抽屉里仍要图标+中文名
+            visible: text !== "" && !(root.pillId === "clock" && !root.drawerMode)
             text: root.vIcon
             font.family: root.fontFamily
-            font.pixelSize: root.iconSize
+            font.pixelSize: (root.bigToolIcon && !root.drawerMode) ? root.iconSize * 1.25 : root.iconSize
             font.bold: root.bold
             color: root.bare ? root.bareFg : (mouse.containsMouse ? root.normalBg : root.normalFg)
         }
@@ -305,10 +336,13 @@ Rectangle {
             id: vValueText
             anchors.horizontalCenter: parent.horizontalCenter
             visible: text !== ""
-            width: UiState.tileW - 2
+            width: (root.verticalWidth > 0 && !root.drawerMode ? root.verticalWidth : UiState.tileW) - 2
             text: root.vValue
             font.family: root.fontFamily
-            font.pixelSize: 10 * UiState.uiScale
+            // 时钟竖栏只留时间两行（2026-12-04）：名义 30px（2026-12-06 整体 75%，原 40px）——数字 JetBrains Mono 0.6em 宽，
+            // 实测「12」@25.5px=30.59px，38.5 名义宽胶囊文字区 30.73px 刚好放下；带日期版上限
+            // 只有名义 12.8px（「12月4日」3.8px/字号），用户嫌小故去日期；抽屉里仍 10px
+            font.pixelSize: (root.pillId === "clock" && !root.drawerMode ? 30 : 10) * UiState.uiScale
             font.bold: root.bold
             color: root.bare ? root.bareFg : (mouse.containsMouse ? root.normalBg : root.normalFg)
             horizontalAlignment: Text.AlignHCenter
@@ -334,6 +368,18 @@ Rectangle {
         onPositionChanged: mouseEvent => {
             if (!root.dragEnabled || !pressed || root.pressButton !== Qt.LeftButton)
                 return;
+            if (root.groupArmed) {
+                // 待命状态：移动 >8px 才正式抓组（发 groupArmMoved，控制器接管）；
+                // 没越过门限就继续待命，不触发单颗拖
+                var adx = mouseEvent.x - root.pressPt.x;
+                var ady = mouseEvent.y - root.pressPt.y;
+                if (Math.sqrt(adx * adx + ady * ady) > 8) {
+                    root.groupArmed = false;
+                    var agp = root.absPos();
+                    root.groupArmMoved(agp.x + mouseEvent.x, agp.y + mouseEvent.y);
+                }
+                return;
+            }
             if (root.groupDragging) {
                 var gp = root.absPos();
                 root.groupDragMoved(gp.x + mouseEvent.x, gp.y + mouseEvent.y);
@@ -355,7 +401,11 @@ Rectangle {
         onReleased: {
             holdTimer.stop();
             root.scale = 1;
-            if (root.groupDragging) {
+            if (root.groupArmed) {
+                // 待命后松手没移动：取消待命，不吞点击（本次按压按点击处理）
+                root.groupArmed = false;
+                root.groupArmCanceled();
+            } else if (root.groupDragging) {
                 root.groupDragging = false;
                 root.suppressClick = true;
                 root.groupDragEnded();
@@ -368,7 +418,11 @@ Rectangle {
         onCanceled: {
             holdTimer.stop();
             root.scale = 1;
-            if (root.groupDragging) {
+            if (root.groupArmed) {
+                // 待命后松手没移动：取消待命，不吞点击（本次按压按点击处理）
+                root.groupArmed = false;
+                root.groupArmCanceled();
+            } else if (root.groupDragging) {
                 root.groupDragging = false;
                 root.suppressClick = true;
                 root.groupDragEnded();

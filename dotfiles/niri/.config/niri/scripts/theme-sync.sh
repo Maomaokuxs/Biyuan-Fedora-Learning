@@ -119,11 +119,20 @@ _debug "notification manager: $NOTIF_MGR"
 BAR=$(detect_bar)
 _debug "active bar: $BAR"
 
+# 通知收敛：全脚本只允许一个 notify-send 出口。每次换壁纸最多弹一个
+# mako 通知：失败时立即弹一次、调用方随即退出；成功时只弹一次。
+_NOTIFIED=0
+notify_once() {  # $1: 标题 $2: 正文 $3: 图标（默认 dialog-error） $4: 毫秒（默认 5000）
+    [ "$_NOTIFIED" = 1 ] && return 0
+    _NOTIFIED=1
+    notify-send -i "${3:-dialog-error}" "$1" "$2" -t "${4:-5000}" 2>/dev/null &
+}
+
 if [ -z "$WALLPAPER" ] || [ ! -f "$WALLPAPER" ]; then
     _debug "wallpaper detected: $WALLPAPER"
     if ! $PREVIEW; then
         echo -e "\033[0;31m错误: 无法获取壁纸路径。\033[0m"
-        notify-send -i dialog-error "主题同步失败" "无法获取壁纸路径" -t 5000 2>/dev/null &
+        notify_once "主题同步失败（壁纸路径）" "无法获取壁纸路径"
     fi
     exit 1
 fi
@@ -175,6 +184,10 @@ else
     if ! $PREVIEW; then
         echo "$WALLPAPER" > "$HOME/.cache/by-mgr/last-wallpaper.tmp.$$"
         mv -f "$HOME/.cache/by-mgr/last-wallpaper.tmp.$$" "$HOME/.cache/by-mgr/last-wallpaper"
+        # 换壁纸时取消选定：selected-palette.json 是钉死某张壁纸的色值，
+        # 壁纸换了就清掉，取色回到壁纸；取色方式（selected-variant 的引擎）
+        # 不清，下面的取色仍用那个引擎。
+        rm -f "$HOME/.cache/by-mgr/selected-palette.json"
     fi
     # 回写 waypaper 配置：换壁纸入口有多条（随机脚本/rofi/waypaper UI），
     # 但昼夜切换走自动检测时优先读 waypaper config.ini；此处统一回写，
@@ -255,13 +268,22 @@ THEME_NIGHT=false
 _debug "theme mode night=$THEME_NIGHT"
 if $THEME_NIGHT; then MODE_FLAG="--dark"; OTHER_MODE_FLAG="--light"; else MODE_FLAG="--light"; OTHER_MODE_FLAG="--dark"; fi
 
-# theme-engine=off 短路：不取色、不分发（壁纸编排已在前面完成）。--preview
+# engine=off 短路：不取色、不分发（壁纸编排已在前面完成）。--preview
 # 时按失败处理（不输出 JSON，静默 exit 1），与旧预览失败行为一致。
-ENGINE_SETTING="${THEME_ENGINE:-$(cat "$HOME/.config/by-mgr/theme-engine" 2>/dev/null)}"
+ENGINE_SETTING="${THEME_ENGINE:-$(awk -F= '/^engine *=/ {gsub(/[" ]/, "", $2); print $2; exit}' "$HOME/.config/huehub/config.toml" 2>/dev/null)}"
 ENGINE_SETTING="$(printf '%s' "$ENGINE_SETTING" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 if [ "$ENGINE_SETTING" = "off" ]; then
-    _debug "theme-engine=off, skip color sync"
+    _debug "engine=off, skip color sync"
     if $PREVIEW; then exit 1; else exit 0; fi
+fi
+
+# 选中的取色方式（控制中心点色卡时记在 selected-variant）：换壁纸只清色值、
+# 不清方式，取色仍用这个引擎；无选中时走 THEME_ENGINE/默认。
+if [ -f "$HOME/.config/by-mgr/selected-variant" ]; then
+    _VARIANT_ENGINE=$(cut -d'|' -f1 "$HOME/.config/by-mgr/selected-variant" 2>/dev/null | tr -d '[:space:]')
+    case "$_VARIANT_ENGINE" in
+        wallust|hellwal) export THEME_ENGINE="$_VARIANT_ENGINE" ;;
+    esac
 fi
 
 DEFAULT_PALETTE="$HOME/.config/by-mgr/default-palette.json"
@@ -287,14 +309,19 @@ huehub_palette_json() {
         huehub palette --json "$flag" --wallpaper "$WORK_SMALL" 2>"$HUEHUB_ERR"
     fi
 }
-huehub_fail() {  # $1: 哪一步
-    local reason
+huehub_fail() {  # $1: 哪一步，如 palette(--dark) / theme-json(--dark)
+    local reason comp
     reason=$(head -1 "$HUEHUB_ERR" 2>/dev/null | sed 's/^huehub: //')
     [ -n "$reason" ] || reason="huehub palette 取色失败"
+    case "$1" in
+        palette*) comp="huehub palette" ;;
+        theme-json*) comp="theme-json" ;;
+        *) comp="$1" ;;
+    esac
     _debug "huehub failed ($1): $reason"
     if ! $PREVIEW; then
         echo -e "\033[0;31m$reason，已保留原配色。\033[0m"
-        notify-send -i dialog-error "主题同步失败" "$reason" -t 5000 2>/dev/null &
+        notify_once "主题同步失败（$comp）" "$reason"
     fi
     rm -f "$HUEHUB_ERR"
     exit 1
@@ -348,7 +375,9 @@ huehub_theme_json() {
     elif [ "$PALETTE_SRC" = "selected" ] && [ "$flag" = "$MODE_FLAG" ]; then
         huehub palette --theme-json "$flag" --palette "$SELECTED_PALETTE" --wallpaper "$WORK_SMALL" 2>"$HUEHUB_ERR"
     else
-        huehub palette --theme-json "$flag" --wallpaper "$WORK_SMALL" 2>"$HUEHUB_ERR"
+        # 动态取色：先整图取 16 色同步（huehub_palette_json），再从四区
+        # 各出 16 色、按原算法挑 bg/fg/accent/muted（--quadrant-theme）。
+        huehub palette --theme-json "$flag" --wallpaper "$WORK_SMALL" --quadrant-theme 2>"$HUEHUB_ERR"
     fi
 }
 parse_theme_json() {  # $1: theme-json 输出；$2: 前缀 DAY|NIGHT
@@ -444,7 +473,7 @@ if ! flock -n 9; then
     done
     # 最多等 120s：正常只剩可杀的 theme-sync 持有者，超时说明有外部进程占锁，
     # 大声失败而不是静默排队（之前静默排队攒了 20+ 进程还没人知道）。
-    flock -w 120 9 || { echo "等待串行锁超时，放弃本次同步"; notify-send -i dialog-error "主题同步失败" "串行锁被外部占用" -t 5000 2>/dev/null & exit 1; }
+    flock -w 120 9 || { echo "等待串行锁超时，放弃本次同步"; notify_once "主题同步失败（串行锁）" "串行锁被外部占用"; exit 1; }
 fi
 if [ "$(cat "$HOME/.cache/by-mgr/theme-sync.latest" 2>/dev/null)" != "$RUN_ID" ]; then
     echo "已有更新的同步请求，本次结果丢弃"
@@ -1390,13 +1419,24 @@ if [ -n "$WAYLAND_DISPLAY" ]; then
     else
         _debug "waybar reload skipped (bar=$BAR)"
     fi
-    
+
+    # 5. GTK 应用重载：只写 colors.css 不发信号，正在跑的 GTK 应用要重启才变色；
+    #    来回切一次 gtk-theme，触发它们重读主题文件。切完即回原值，无闪烁感。
+    if command -v gsettings >/dev/null 2>&1; then
+        _CUR_GTK_THEME=$(gsettings get org.gnome.desktop.interface gtk-theme 2>/dev/null | tr -d "'")
+        if [ -n "$_CUR_GTK_THEME" ]; then
+            gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita' 2>/dev/null || true
+            gsettings set org.gnome.desktop.interface gtk-theme "$_CUR_GTK_THEME" 2>/dev/null || true
+            _debug "gtk theme reloaded ($_CUR_GTK_THEME)"
+        fi
+    fi
+
     echo -e "\033[0;32m桌面组件已刷新！\033[0m"
-    [ "$WALLPAPER_CHANGED" = true ] && notify-send -i dialog-ok "主题同步" "配色更新完成" -t 3000 2>/dev/null & true
+    [ "$WALLPAPER_CHANGED" = true ] && notify_once "主题同步" "配色更新完成" dialog-ok 3000
     _debug "notify-send: 配色更新完成"
 else
     echo -e "\033[0;33m当前处于 TTY 环境，跳过进程热重载。\033[0m"
-    [ "$WALLPAPER_CHANGED" = true ] && notify-send -i dialog-ok "主题同步" "配色文件已生成" -t 3000 2>/dev/null & true
+    [ "$WALLPAPER_CHANGED" = true ] && notify_once "主题同步" "配色文件已生成" dialog-ok 3000
 fi
 
 # 慢任务后置：fcitx 皮肤+重启又慢又闪输入法，等前端信号全发完再做

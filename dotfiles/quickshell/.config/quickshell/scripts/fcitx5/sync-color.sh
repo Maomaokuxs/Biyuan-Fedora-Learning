@@ -338,18 +338,20 @@ if [[ "${1:-}" == "--install" ]]; then
   # 全程不杀——杀正在启动的实例等于复位读条，之前就是这么把自己杀死的。
   # （nice 19 下启动更慢，但只会慢不会死，等够久就行。）
   ok=false
-  for i in 1 2 3 4 5 6 7 8 9 10; do
-    sleep 3
+  # 轮询代替固定 sleep：fcitx5 常 0.3~1s 就起来，不必等满 3s 才第一次查；
+  # 上限仍 30s（100x0.3s），rime 首载慢也不怕。
+  for i in $(seq 1 100); do
     if fcitx5-remote --check >/dev/null 2>&1; then ok=true; break; fi
+    sleep 0.3
   done
   if ! $ok; then
     # 30s 还不通：清残留冷启动一次，再等 30s；再不行才算真死（不再连杀）
     pkill -x fcitx5 2>/dev/null
     sleep 1
     setsid fcitx5 -d >/dev/null 2>&1 </dev/null &
-    for i in 1 2 3 4 5 6 7 8 9 10; do
-      sleep 3
+    for i in $(seq 1 100); do
       if fcitx5-remote --check >/dev/null 2>&1; then ok=true; break; fi
+      sleep 0.3
     done
   fi
   # 健康守卫：上述两轮都没起来才算真死，大声报错

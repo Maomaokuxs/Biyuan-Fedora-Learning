@@ -203,7 +203,7 @@ Item {
             anchors.verticalCenter: root.vertical ? undefined : parent.verticalCenter
             anchors.horizontalCenter: root.vertical ? parent.horizontalCenter : undefined
             radius: root.vertical ? (isActive ? 6 * Comp.UiState.uiScale : 4 * Comp.UiState.uiScale) : (isActive ? 6 : 4)
-            color: isActive ? root.theme.fg : Qt.alpha(root.theme.fg, 0.35)
+            color: isActive ? root.theme.hiBg : Qt.alpha(root.theme.fg, 0.35)
             Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
             Behavior on height { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
             Behavior on color { ColorAnimation { duration: 240 } }
