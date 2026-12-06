@@ -411,7 +411,11 @@ ShellRoot {
                 id: stowStrip
                 // 竖向抽屉贴住栏、无缝：打开位 = 栏带边 ± 栏宽（左栏 56、右栏 6），
                 // 关位 = 栏带边（藏在栏后）。窗宽仍 118，余 6px 为透明窗区、无视觉影响。
-                x: barWin.barVertical ? (barWin.stowOpenHere ? (barWin.barLeft ? barWin.barBandX + Comp.UiState.barBgW : barWin.barBandX - Comp.UiState.barBgW) : barWin.barBandX) : 0
+                // 右栏关位不用 barBandX：它跟随 winW（开关时 47.6↔100.3 瞬跳），
+                // 打开瞬间 Behavior 只从 0 滑到 6、窗口左缘却瞬移 52.7px，抽屉
+                // 1–2 帧内整条弹出、250ms 滑动名存实亡；改用打开帧常量
+                // （barWinWOpen - barBgW = 62），打开时从栏后完整滑出 47.6px。
+                x: barWin.barVertical ? (barWin.stowOpenHere ? (barWin.barLeft ? barWin.barBandX + Comp.UiState.barBgW : Comp.UiState.barWinWOpen - 2 * Comp.UiState.barBgW) : (barWin.barLeft ? barWin.barBandX : Comp.UiState.barWinWOpen - Comp.UiState.barBgW)) : 0
                 y: barWin.barVertical ? 0 : (barWin.stowOpenHere ? (barWin.barBottom ? 0 : 46) : (barWin.barBottom ? 52 : 4))
                 Behavior on x {
                     NumberAnimation {

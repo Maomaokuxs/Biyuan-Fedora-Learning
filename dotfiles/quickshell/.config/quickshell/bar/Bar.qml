@@ -195,7 +195,7 @@ Item {
     property real bandBarY0: barBottom ? 36 : -12
     property real bandBarY1: barBottom ? 106 : 58
     property real bandStowY0: barBottom ? 2 : 48
-    property real bandStowY1: barBottom ? 46 : 92
+    property real bandStowY1: barBottom ? 40 : 92 // 底栏取 40：抽屉槽命中只到 y=40（槽 y=4、高 32、上下各扩 4），带缘若到 46 会留 6px 间隙带——拖出时先触发抽屉间隙兜底、再翻到栏，高亮跳两次；顶栏带缘 48 落在槽命中 46..86 内故无此问题，底栏同理收进 40
     property var slotItems: []
     property string dragId: ""
     property bool dragEnding: false   // pillDragEnd 重入守卫：落位 reparent 会同步触发 onCanceled 重入
