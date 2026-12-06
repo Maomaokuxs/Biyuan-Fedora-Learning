@@ -375,6 +375,17 @@ ShellRoot {
                 height: barWin.barVertical ? parent.height : 20
                 z: 2
                 visible: barWin.drawerVisible
+                // 收回时阴影跟滑动一起淡出：之前它在条带滑回（180ms）后还悬在空处
+                // 100ms，到 shrinkTimer（280ms）才随 drawerVisible 一下消失，四侧都有
+                // 个“啪”的跳变；现随 stowOpenHere 在 180ms 内淡到 0，280ms 藏起时已透明。
+                // 打开时同理随条带 250ms 淡入。
+                opacity: barWin.stowOpenHere ? 1 : 0
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: barWin.stowOpenHere ? 250 : 180
+                        easing.type: barWin.stowOpenHere ? Easing.OutCubic : Easing.InCubic
+                    }
+                }
                 gradient: Gradient {
                     orientation: barWin.barVertical ? Gradient.Horizontal : Gradient.Vertical
                     GradientStop { position: 0.0; color: barWin.barVertical ? (barWin.barLeft ? Qt.rgba(0, 0, 0, 0.28) : Qt.rgba(0, 0, 0, 0)) : (barWin.barBottom ? Qt.rgba(0, 0, 0, 0) : Qt.rgba(0, 0, 0, 0.28)) }
