@@ -103,19 +103,19 @@ pub fn init_local_share(cfg: &AppConfig) -> Result<()> {
         crate::core::utils::copy_recursive(&lib_src, &lib_dst)?;
     }
     // by-mgr 独立目录：~/.config/by-mgr 实目录，不再 stow 链接
-    let _ = std::fs::remove_file(home.join(".config/by-mgr"));
-    let _ = std::fs::create_dir_all(home.join(".config/by-mgr"))?;
-    let _ = std::fs::create_dir_all(home.join(".config/by-mgr/config"))?;
-    let _ = std::fs::create_dir_all(home.join(".config/by-mgr/state"))?;
-    let _ = std::fs::create_dir_all(home.join(".config/by-mgr/data"))?;
-    let _ = std::fs::create_dir_all(home.join(".config/by-mgr/templates"))?;
-    let src_tpl = cfg.repo_dir.join("dotfiles/by-mgr/.config/by-mgr/templates");
+    let _ = std::fs::remove_file(&cfg.user_config_dir);
+    let _ = std::fs::create_dir_all(&cfg.user_config_dir)?;
+    let _ = std::fs::create_dir_all(&cfg.config_dir)?;
+    let _ = std::fs::create_dir_all(&cfg.state_dir)?;
+    let _ = std::fs::create_dir_all(&cfg.data_dir)?;
+    let _ = std::fs::create_dir_all(&cfg.templates_dir)?;
+    let src_tpl = cfg.repo_templates_dir();
     if src_tpl.is_dir() {
         if let Ok(rd) = std::fs::read_dir(&src_tpl) {
             for entry in rd.filter_map(|e| e.ok()) {
                 let _ = std::fs::copy(
                     entry.path(),
-                    home.join(".config/by-mgr/templates").join(entry.file_name()),
+                    cfg.templates_dir.join(entry.file_name()),
                 );
             }
         }
