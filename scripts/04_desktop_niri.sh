@@ -52,12 +52,12 @@ prepare_by_mgr() {
     # repo.state 不存在（新机）时按本次仓库预写一份，跳过首次运行的确认提问；
     # 已有记录时一律不动，换仓的停机保护仍由 by-mgr 自己把关。
     export BY_MGR_REPO="$REPO_DIR"
-    if [ ! -f "$HOME/.config/by-mgr/repo.state" ]; then
+    if [ ! -f "$HOME/.config/by-mgr/state/repo.state" ]; then
         local repo_id
         repo_id=$(grep '^id=' "$REPO_DIR/.by-mgr-root" 2>/dev/null | cut -d= -f2-)
         if [ -n "$repo_id" ]; then
-            mkdir -p "$HOME/.config/by-mgr"
-            printf 'id=%s\npath=%s\nmode=repo\nsource=config\n' "$repo_id" "$REPO_DIR" > "$HOME/.config/by-mgr/repo.state"
+            mkdir -p "$HOME/.config/by-mgr/state"
+            printf 'id=%s\npath=%s\nmode=repo\nsource=config\n' "$repo_id" "$REPO_DIR" > "$HOME/.config/by-mgr/state/repo.state"
         fi
     fi
 }
