@@ -774,7 +774,7 @@ Item {
                 m = dynColor.prevMode;
                 dynColor.on = true;
             }
-            var cmd = "printf '%s' '" + m + "' > ~/.config/by-mgr/state/palette-mode";
+            var cmd = "printf '%s' '" + m + "' > " + Paths.paletteModeFile;
             if (wallList.current !== "")
                 cmd += " && bash ~/.config/niri/scripts/theme-sync.sh '" + wallList.current.replace(/'/g, "'\\''") + "'";
             dynApplyProc.command = ["bash", "-c", cmd];
@@ -784,7 +784,7 @@ Item {
         Timer { id: dynConfirmTimer; interval: 1500; onTriggered: dynColor.refresh(); }
         Process {
             id: dynModeProc
-            command: ["bash", "-c", "cat ~/.config/by-mgr/state/palette-mode 2>/dev/null"]
+            command: ["bash", "-c", "cat " + Paths.paletteModeFile + " 2>/dev/null"]
             stdout: StdioCollector {
                 onStreamFinished: {
                     var t = String(text).trim();
@@ -821,7 +821,7 @@ Item {
             if (wallList.current === "") return;
             var wall = wallList.current.replace(/'/g, "'\\''");
             var mode = modeName();
-            palApplyProc.command = ["bash", "-c", "WALL='" + wall + "'; ENG=$(awk -F= '/^engine *=/ {gsub(/[\" ]/, \"\", $2); print $2; exit}' ~/.config/huehub/config.toml 2>/dev/null); [ -z \"$ENG\" ] && ENG=hellwal; \"$HOME\"/.local/bin/huehub quadrant-palette --wallpaper \"$WALL\" " + (root.isNight ? "--dark" : "--light") + " | jq '.\"" + quad + "\"' > ~/.cache/by-mgr/selected-palette.json && printf '%s' \"$ENG|" + mode + "\" > ~/.config/by-mgr/state/selected-variant && printf dynamic > ~/.config/by-mgr/state/palette-mode && bash ~/.config/niri/scripts/theme-sync.sh \"$WALL\""];
+            palApplyProc.command = ["bash", "-c", "WALL='" + wall + "'; ENG=$(awk -F= '/^engine *=/ {gsub(/[\" ]/, \"\", $2); print $2; exit}' ~/.config/huehub/config.toml 2>/dev/null); [ -z \"$ENG\" ] && ENG=hellwal; \"$HOME\"/.local/bin/huehub quadrant-palette --wallpaper \"$WALL\" " + (root.isNight ? "--dark" : "--light") + " | jq '.\"" + quad + "\"' > ~/.cache/by-mgr/selected-palette.json && printf '%s' \"$ENG|" + mode + "\" > " + Paths.selectedVariantFile + " && printf dynamic > " + Paths.paletteModeFile + " && bash ~/.config/niri/scripts/theme-sync.sh \"$WALL\""];
             palApplyProc.running = true;
             palList.selectedQuad = quad;
         }
