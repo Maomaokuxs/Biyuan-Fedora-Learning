@@ -116,10 +116,13 @@ ShellRoot {
             // 窗宽开 118×uiScale（含 6px 透明余量）、关 56×uiScale（与横向 winH 88/46 对偶）
             property bool barVertical: barDir === "left" || barDir === "right"
             property bool barLeft: barDir === "left"
-            // 栏带在窗内的 y：top 为 0；bottom 为 winH-46（开 88 时 42、关 46 时 0，
-            // 关着时窗高即栏高、栏带仍在窗内底部，几何自洽）
-            property int barBandY: barBottom ? winH - 46 : 0
-            property int barBandX: barLeft ? 0 : winW - Comp.UiState.barBgW
+            // 栏带在窗内的位置：跟实际窗口尺寸（width/height）走，不跟请求值
+            // winW/winH——表面尺寸要等合成器 configure 才跟上（探针实测晚 5~17ms），
+            // 若跟请求值，开关抽屉那一帧栏带先跳出旧窗被裁、栏灭一帧（底/右闪烁，
+            // 收回时同理抖一下）；跟实际尺寸，表面变了栏带才动，栏始终贴在屏边上。
+            // 顶栏 barBandY 恒 0、左栏 barBandX 恒 0，故只在底/右出现；稳态几何与改前一致。
+            property int barBandY: barBottom ? barWin.height - 46 : 0
+            property int barBandX: barLeft ? 0 : barWin.width - Comp.UiState.barBgW
             anchors { top: barDir !== "bottom"; bottom: barDir !== "top"; left: barDir !== "right"; right: barDir !== "left" }
             margins { top: 0; left: 0; right: 0; bottom: 0 }
             exclusionMode: ExclusionMode.Auto
@@ -366,7 +369,7 @@ ShellRoot {
             // 它自然在窗外。z=2 在抽屉之上、栏底色之下，阴影落在抽屉顶部。
             // bottom 时阴影在栏带上方（y=barBandY-20）、渐变方向上下颠倒。
             Rectangle {
-                x: barWin.barVertical ? (barWin.barLeft ? Comp.UiState.barBgW : barWin.winW - Comp.UiState.barBgW - 12 * Comp.UiState.uiScale) : 0
+                x: barWin.barVertical ? (barWin.barLeft ? Comp.UiState.barBgW : barWin.width - Comp.UiState.barBgW - 12 * Comp.UiState.uiScale) : 0
                 y: barWin.barVertical ? 0 : (barWin.barBottom ? barWin.barBandY - 20 : 46)
                 width: barWin.barVertical ? 12 * Comp.UiState.uiScale : parent.width
                 height: barWin.barVertical ? parent.height : 20
