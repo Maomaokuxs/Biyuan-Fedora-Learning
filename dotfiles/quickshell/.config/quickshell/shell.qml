@@ -360,6 +360,13 @@ ShellRoot {
             property bool stowOpenHere: Comp.UiState.stowOpen && Comp.UiState.stowScreen === modelData.name
             property bool drawerVisible: false
             property var barRef: Comp.UiState.barByScreen[modelData.name]
+            // 暗色判定：跟控制中心同款算法（theme.bg 亮度 <0.5 为夜），
+            // 只用来开关交界处的白色柔光。
+            property bool isNight: {
+                var c = drawerTheme.bg;
+                if (!c) return true;
+                return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) < 0.5;
+            }
 
             anchors { top: barDir !== "bottom"; bottom: barDir !== "top"; left: barDir !== "right"; right: barDir !== "left" }
             margins { top: barDir === "top" ? 46 : 0; bottom: barDir === "bottom" ? 46 : 0; left: barDir === "left" ? Comp.UiState.barBgW : 0; right: barDir === "right" ? Comp.UiState.barBgW : 0 }
@@ -442,6 +449,36 @@ ShellRoot {
                     GradientStop { position: 0.0; color: drawerWin.barVertical ? (drawerWin.barLeft ? Qt.rgba(0, 0, 0, 0.28) : Qt.rgba(0, 0, 0, 0)) : (drawerWin.barBottom ? Qt.rgba(0, 0, 0, 0) : Qt.rgba(0, 0, 0, 0.28)) }
                     GradientStop { position: 0.5; color: Qt.rgba(0, 0, 0, 0.08) }
                     GradientStop { position: 1.0; color: drawerWin.barVertical ? (drawerWin.barLeft ? Qt.rgba(0, 0, 0, 0) : Qt.rgba(0, 0, 0, 0.28)) : (drawerWin.barBottom ? Qt.rgba(0, 0, 0, 0.28) : Qt.rgba(0, 0, 0, 0)) }
+                }
+            }
+
+            // 抽屉与栏交界处的暗色白色柔光：与黑色阴影同几何（贴栏边 20px 带），
+            // 白色渐变从贴栏边向条带方向淡到全透明；只在暗色下显示——
+            // 暗色下黑阴影基本看不见，栏与抽屉条带又是同一个底色，
+            // 交界处只剩一条 1px 分割线、两块看起来连成一片。
+            // 白光峰值 0.18：控制中心那三圈内收柔光（0.10）实测看不出来，
+            // 这里贴在交界处、要亮一档才分得出两层；浅色不动。
+            Rectangle {
+                x: drawerWin.barVertical ? (drawerWin.barLeft ? 0 : drawerWin.width - 12 * Comp.UiState.uiScale) : 0
+                y: drawerWin.barVertical ? 0 : (drawerWin.barBottom ? 22 : 0)
+                width: drawerWin.barVertical ? 12 * Comp.UiState.uiScale : parent.width
+                height: drawerWin.barVertical ? parent.height : 20
+                z: 2
+                visible: drawerWin.drawerVisible
+                // 跟黑色阴影同款淡入淡出：开关时随条带 250/180ms 走，
+                // 昼夜切换时也跟着淡（opacity 里含 isNight）。
+                opacity: (drawerWin.stowOpenHere && drawerWin.isNight) ? 1 : 0
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: drawerWin.stowOpenHere ? 250 : 180
+                        easing.type: drawerWin.stowOpenHere ? Easing.OutCubic : Easing.InCubic
+                    }
+                }
+                gradient: Gradient {
+                    orientation: drawerWin.barVertical ? Gradient.Horizontal : Gradient.Vertical
+                    GradientStop { position: 0.0; color: drawerWin.barVertical ? (drawerWin.barLeft ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0)) : (drawerWin.barBottom ? Qt.rgba(1, 1, 1, 0) : Qt.rgba(1, 1, 1, 0.18)) }
+                    GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.05) }
+                    GradientStop { position: 1.0; color: drawerWin.barVertical ? (drawerWin.barLeft ? Qt.rgba(1, 1, 1, 0) : Qt.rgba(1, 1, 1, 0.18)) : (drawerWin.barBottom ? Qt.rgba(1, 1, 1, 0.18) : Qt.rgba(1, 1, 1, 0)) }
                 }
             }
 
