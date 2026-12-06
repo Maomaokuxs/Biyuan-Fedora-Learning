@@ -186,16 +186,19 @@ Item {
     }
     property bool zoneReady: false
 
-    // 拖拽命中带区（窗口坐标）：top 与 bottom 镜像——bottom 时栏带在窗下部
-    // （48..94）、抽屉带在窗上部（0..42），带区各向外扩 12/6px 容差；
-    // 槽位级命中用槽位实际坐标（自动跟随），这里只参数化带区常量。
+    // 拖拽命中带区（栏窗口坐标）：top 与 bottom 镜像。栏带 -12..58（栏 0..46
+    // 上下各扩 12px 容差，两方向相同）；抽屉带 top 48..92（条带在栏窗下方
+    // 46..88）、bottom -40..-2（条带在栏窗上方 -42..0，负值 = 栏窗之上
+    // 的抽屉窗口那段）。槽位级命中用槽位实际坐标（自动跟随），这里只参数化
+    // 带区常量。注意：栏窗高恒 46，底栏旧值（栏 36..106、抽屉 2..40）是按
+    // 旧 88 高窗口算的，拆分后必须跟着平移，否则底栏拖拽命中不到任何带。
     property bool barBottom: Comp.UiState.barDirection === "bottom"
     property bool barLeft: Comp.UiState.barDirection === "left"
     property bool barRight: Comp.UiState.barDirection === "right"
-    property real bandBarY0: barBottom ? 36 : -12
-    property real bandBarY1: barBottom ? 106 : 58
-    property real bandStowY0: barBottom ? 2 : 48
-    property real bandStowY1: barBottom ? 40 : 92 // 底栏取 40：抽屉槽命中只到 y=40（槽 y=4、高 32、上下各扩 4），带缘若到 46 会留 6px 间隙带——拖出时先触发抽屉间隙兜底、再翻到栏，高亮跳两次；顶栏带缘 48 落在槽命中 46..86 内故无此问题，底栏同理收进 40
+    property real bandBarY0: -12
+    property real bandBarY1: 58
+    property real bandStowY0: barBottom ? -40 : 48
+    property real bandStowY1: barBottom ? -2 : 92 // 底栏取 -2：抽屉槽命中只到 y=-2（槽 y=-38、高 32、上下各扩 4），带缘若到 0 会留 2px 间隙带——拖出时先触发抽屉间隙兜底、再翻到栏，高亮跳两次；顶栏带缘 48 落在槽命中 46..86 内故无此问题，底栏同理收进 -2
     property var slotItems: []
     property string dragId: ""
     property bool dragEnding: false   // pillDragEnd 重入守卫：落位 reparent 会同步触发 onCanceled 重入
@@ -452,6 +455,8 @@ Item {
         root.connectGroupSignals(briExtPill);
         // 首帧即按当前方向把布局孩子放进激活布局（否则全挤在根原点）
         root.applyOrientation();
+        // 抽屉独立窗口取数据：按屏登记本 Bar 实例（见 UiState.barByScreen）
+        Comp.UiState.registerBar(root.screenName, root);
     }
     function connectGroupSignals(p) {
         if (!p || !p.pressHeld)
@@ -464,7 +469,22 @@ Item {
     }
 
     // 窗口坐标：逐级累加祖先 x/y（本 Qt 版本 mapToItem(null) 不可靠，见 Pill.updateAnchor）
-    function absPosOf(it) {
+    // 抽屉独立窗口后，抽屉里的 pill/slot 走到的是抽屉窗口坐标；拖拽命中判定
+    // 以栏窗口坐标为准，须按方向平移（换算表见 toBarCoords）。fromStow=false
+    // 时原样返回，单参调用行为不变。
+    function toBarCoords(wx, wy, fromStow) {
+        if (!fromStow)
+            return Qt.point(wx, wy);
+        if (root.vertical) {
+            if (root.barLeft)
+                return Qt.point(wx + Comp.UiState.barBgW, wy);
+            return Qt.point(wx - (Comp.UiState.barWinWOpen - Comp.UiState.barBgW), wy);
+        }
+        if (root.barBottom)
+            return Qt.point(wx, wy - 42);
+        return Qt.point(wx, wy + 46);
+    }
+    function absPosOf(it, fromStow) {
         var x = 0, y = 0, n = it;
         var guard = 0;
         while (n && guard++ < 100) {
@@ -472,7 +492,7 @@ Item {
             y += n.y;
             n = n.parent;
         }
-        return Qt.point(x, y);
+        return toBarCoords(x, y, fromStow === true);
     }
     function registerSlot(idx, item) {
         var a = root.slotItems;
@@ -791,7 +811,7 @@ Item {
         }
         var pill = root.pillMap[pid];
         if (pill) {
-            var ap = root.absPosOf(pill);
+            var ap = root.absPosOf(pill, root.dragFromZone === "stow");
             // 幽灵发布给 shell 覆盖窗（先填内容再置 active，避免首帧旧值）
             Comp.UiState.dragText = pill.pillText;
             Comp.UiState.dragBg = pill.normalBg;
@@ -846,7 +866,7 @@ Item {
                 // 向右换缝：分界 = prev 缝右侧槽（下标 prev）的中点
                 var rit = items[Math.min(prev, items.length - 1)];
                 if (rit) {
-                    var rm = root.absPosOf(rit).x + rit.width / 2;
+                    var rm = root.absPosOf(rit, band === "stow").x + rit.width / 2;
                     if (wx <= rm + 4)
                         seam = prev;
                 }
@@ -854,7 +874,7 @@ Item {
                 // 向左换缝：分界 = prev 缝左侧槽（下标 prev-1）的中点
                 var lit = items[prev - 1];
                 if (lit) {
-                    var lm = root.absPosOf(lit).x + lit.width / 2;
+                    var lm = root.absPosOf(lit, band === "stow").x + lit.width / 2;
                     if (wx >= lm - 4)
                         seam = prev;
                 }
@@ -879,7 +899,9 @@ Item {
     // 插到 k 之前；落在全部成员中心之后 → 插到末尾。pos 是窗口坐标
     // （横向传 wx、竖向传 wy），成员几何取 holder（pill.parent），
     // 拖拽中位置稳定；隐藏成员宽/高为 0，中心重合不影响落位
-    function memberInsertIndex(slotItem, pos, vertical) {
+    // fromStow：第 4 参，抽屉组槽传 true（成员 holder 在抽屉窗口坐标里），
+    // 栏组槽传 false；pos 已是栏窗口坐标，hp 须换算到同一坐标系再比。
+    function memberInsertIndex(slotItem, pos, vertical, fromStow) {
         if (!slotItem || !slotItem.members)
             return 0;
         var ms = slotItem.members;
@@ -888,7 +910,7 @@ Item {
             var h = ms[k] ? ms[k].parent : null;
             if (!h)
                 continue;
-            var hp = root.absPosOf(h);
+            var hp = root.absPosOf(h, fromStow === true);
             var c = vertical ? (hp.y + h.height / 2) : (hp.x + h.width / 2);
             if (pos < c) { m = k; break; }
         }
@@ -896,8 +918,8 @@ Item {
     }
 
     // ---------- 竖条拖拽命中（与横向同构，轴互换）----------
-    // 栏带与抽屉带沿 x 分（左栏：栏 -12..68、抽屉 56..124；右栏以 winW
-    // 镜像），长轴沿 y：槽内 fy 0.22/0.78 边缘、中心 merge、tray 只给
+    // 栏带与抽屉带沿 x 分（左栏：栏 -12..68、抽屉 56..124；右栏：栏 -12..68、
+    // 抽屉 -68..0——栏窗恒 56 宽，抽屉在栏左侧、x 为负），长轴沿 y：槽内 fy 0.22/0.78 边缘、中心 merge、tray 只给
     // insert，间隙兜底按槽中心定插入点；缝迟滞用 V 版（y 中点 ±4px），
     // 高亮规范化复用 seamHighlight（与轴无关）。空白落位：抽屉带全高
     // 适用；栏带限胶囊列纵向范围 ±24（组拖）/ ±10（单颗间隙兜底）。
@@ -909,14 +931,14 @@ Item {
             if (rawSeam > prev) {
                 var rit = items[Math.min(prev, items.length - 1)];
                 if (rit) {
-                    var rm = root.absPosOf(rit).y + rit.height / 2;
+                    var rm = root.absPosOf(rit, band === "stow").y + rit.height / 2;
                     if (wy <= rm + 4)
                         seam = prev;
                 }
             } else if (prev >= 1) {
                 var lit = items[prev - 1];
                 if (lit) {
-                    var lm = root.absPosOf(lit).y + lit.height / 2;
+                    var lm = root.absPosOf(lit, band === "stow").y + lit.height / 2;
                     if (wy >= lm - 4)
                         seam = prev;
                 }
@@ -933,7 +955,9 @@ Item {
         var winH = root.hostWindow ? root.hostWindow.height : 100000;
         if (root.barLeft)
             return { winW: winW, winH: winH, barX0: -12, barX1: 68, stowX0: 56, stowX1: 124 };
-        return { winW: winW, winH: winH, barX0: winW - 68, barX1: winW + 12, stowX0: winW - 124, stowX1: winW - 56 };
+        // 右栏：栏窗恒 56 宽（抽屉已独立成窗），带区常量化，不再跟 winW 走
+        // （winW/winH 字段保留：wy <= b.winH 这类界限检查还在用它）
+        return { winW: winW, winH: winH, barX0: -12, barX1: 68, stowX0: -68, stowX1: 0 };
     }
     function pillDragMovedV(wx, wy) {
         if (root.dragId === "")
@@ -952,7 +976,7 @@ Item {
                 var ss = root.stowSlotItems[si];
                 if (!ss || ss.height <= 0)
                     continue;
-                var ssp = root.absPosOf(ss);
+                var ssp = root.absPosOf(ss, true);
                 if (wy >= ssp.y && wy <= ssp.y + ss.height && wx >= ssp.x - 8 && wx <= ssp.x + ss.width + 8) {
                     sHit = si;
                     var sfy = (wy - ssp.y) / ss.height;
@@ -962,7 +986,7 @@ Item {
                         var tgtIdsS = root.stowLayout[si];
                         if (tgtIdsS && tgtIdsS.length >= 2) {
                             type = "insertIn"; tIndex = si; sHlIndex = si; sHlMode = "insertIn";
-                            sMIdx = root.memberInsertIndex(ss, wy, true);
+                            sMIdx = root.memberInsertIndex(ss, wy, true, true);
                         } else { type = "merge"; tIndex = si; sHlIndex = si; sHlMode = "merge"; }
                     }
                     break;
@@ -979,7 +1003,7 @@ Item {
                     var skk = root.stowSlotItems[sk2];
                     if (!skk)
                         continue;
-                    var skp2 = root.absPosOf(skk);
+                    var skp2 = root.absPosOf(skk, true);
                     if (wy < skp2.y + skk.height / 2) { sp2 = sk2; break; }
                 }
                 type = "insert"; tIndex = sp2; zone = "stow"; stowDone = true;
@@ -1014,7 +1038,7 @@ Item {
                         var tgtIds = root.zoneLayout[root.dispToDataIdx(i)];
                         if (tgtIds && tgtIds.length >= 2) {
                             type = "insertIn"; tIndex = i; hlIndex = i; hlMode = "insertIn";
-                            mIdx = root.memberInsertIndex(s, wy, true);
+                            mIdx = root.memberInsertIndex(s, wy, true, false);
                         } else { type = "merge"; tIndex = i; hlIndex = i; hlMode = "merge"; }
                     }
                     break;
@@ -1090,7 +1114,7 @@ Item {
                 var ss = root.stowSlotItems[si];
                 if (!ss || ss.height <= 0)
                     continue;
-                var ssp = root.absPosOf(ss);
+                var ssp = root.absPosOf(ss, true);
                 if (wy >= ssp.y && wy <= ssp.y + ss.height && wx >= ssp.x - 8 && wx <= ssp.x + ss.width + 8) {
                     sHit = si;
                     var sfy = (wy - ssp.y) / ss.height;
@@ -1100,7 +1124,7 @@ Item {
                         var tgtIdsS = root.stowLayout[si];
                         if (tgtIdsS && tgtIdsS.length >= 2) {
                             type = "insertIn"; tIndex = si; sHlIndex = si; sHlMode = "insertIn";
-                            sMIdx = root.memberInsertIndex(ss, wy, true);
+                            sMIdx = root.memberInsertIndex(ss, wy, true, true);
                         } else { type = "merge"; tIndex = si; sHlIndex = si; sHlMode = "merge"; gBefore = sfy < 0.5; }
                     }
                     break;
@@ -1117,7 +1141,7 @@ Item {
                     var skk = root.stowSlotItems[sk2];
                     if (!skk)
                         continue;
-                    var skp2 = root.absPosOf(skk);
+                    var skp2 = root.absPosOf(skk, true);
                     if (wy < skp2.y + skk.height / 2) { sp2 = sk2; break; }
                 }
                 type = "insert"; tIndex = sp2; zone = "stow"; stowDone = true;
@@ -1150,7 +1174,7 @@ Item {
                         var tgtIds = root.zoneLayout[root.dispToDataIdx(i)];
                         if (tgtIds && tgtIds.length >= 2) {
                             type = "insertIn"; tIndex = i; hlIndex = i; hlMode = "insertIn";
-                            mIdx = root.memberInsertIndex(s, wy, true);
+                            mIdx = root.memberInsertIndex(s, wy, true, false);
                         } else { type = "merge"; tIndex = i; hlIndex = i; hlMode = "merge"; gBefore = fy < 0.5; }
                     }
                     break;
@@ -1243,7 +1267,7 @@ Item {
         var mIdx = -1, sMIdx = -1;
         var winW = root.hostWindow ? root.hostWindow.width : 100000;
         var inBar = wx >= 0 && wx <= winW && wy >= root.bandBarY0 && wy <= root.bandBarY1;
-        // 收纳层命中（优先于 bar）：抽屉展开且指针在抽屉带（窗口 y 48..92）内，
+        // 收纳层命中（优先于 bar）：抽屉展开且指针在抽屉带（窗口 y 48..92；bottom 时 -40..-2）内，
         // 按抽屉槽判定；规则与 bar 槽同构（边缘 insert / 中心 merge）
         var stowDone = false;
         if (root.stowOpenHere && wx >= 0 && wx <= winW && wy >= root.bandStowY0 && wy <= root.bandStowY1) {
@@ -1252,7 +1276,7 @@ Item {
                 var ss = root.stowSlotItems[si];
                 if (!ss || ss.width <= 0)
                     continue;
-                var ssp = root.absPosOf(ss);
+                var ssp = root.absPosOf(ss, true);
                 if (wx >= ssp.x && wx <= ssp.x + ss.width && wy >= ssp.y - 4 && wy <= ssp.y + ss.height + 4) {
                     sHit = si;
                     var sfx = (wx - ssp.x) / ss.width;
@@ -1262,7 +1286,7 @@ Item {
                         var tgtIdsS = root.stowLayout[si];
                         if (tgtIdsS && tgtIdsS.length >= 2) {
                             type = "insertIn"; tIndex = si; sHlIndex = si; sHlMode = "insertIn";
-                            sMIdx = root.memberInsertIndex(ss, wx, false);
+                            sMIdx = root.memberInsertIndex(ss, wx, false, true);
                         } else { type = "merge"; tIndex = si; sHlIndex = si; sHlMode = "merge"; }
                     }
                     break;
@@ -1281,7 +1305,7 @@ Item {
                     var skk = root.stowSlotItems[sk2];
                     if (!skk)
                         continue;
-                    var skp2 = root.absPosOf(skk);
+                    var skp2 = root.absPosOf(skk, true);
                     if (wx < skp2.x + skk.width / 2) { sp2 = sk2; break; }
                 }
                 type = "insert"; tIndex = sp2; zone = "stow"; stowDone = true;
@@ -1317,7 +1341,7 @@ Item {
                         var tgtIds = root.zoneLayout[root.dispToDataIdx(i)];
                         if (tgtIds && tgtIds.length >= 2) {
                             type = "insertIn"; tIndex = i; hlIndex = i; hlMode = "insertIn";
-                            mIdx = root.memberInsertIndex(s, wx, false);
+                            mIdx = root.memberInsertIndex(s, wx, false, false);
                         } else { type = "merge"; tIndex = i; hlIndex = i; hlMode = "merge"; }
                     }
                     break;
@@ -1638,11 +1662,11 @@ Item {
         Comp.UiState.dragW = (slotItem && slotItem.width > 0) ? slotItem.width : Math.max(sumW + 2 * (ids.length - 1) + 4, 40);
         Comp.UiState.dragH = (slotItem && slotItem.height > 0) ? slotItem.height : 32;
         if (slotItem) {
-            var sap = root.absPosOf(slotItem);
+            var sap = root.absPosOf(slotItem, fromZone === "stow");
             Comp.UiState.dragX = sap.x + slotItem.width / 2;
             Comp.UiState.dragY = sap.y + 16;
         } else if (pill) {
-            var pap = root.absPosOf(pill);
+            var pap = root.absPosOf(pill, fromZone === "stow");
             Comp.UiState.dragX = pap.x + pill.width / 2;
             Comp.UiState.dragY = pap.y + 16;
         }
@@ -1741,7 +1765,7 @@ Item {
                 var ss = root.stowSlotItems[si];
                 if (!ss || ss.width <= 0)
                     continue;
-                var ssp = root.absPosOf(ss);
+                var ssp = root.absPosOf(ss, true);
                 if (wx >= ssp.x && wx <= ssp.x + ss.width && wy >= ssp.y - 4 && wy <= ssp.y + ss.height + 4) {
                     sHit = si;
                     var sfx = (wx - ssp.x) / ss.width;
@@ -1751,7 +1775,7 @@ Item {
                         var tgtIdsS = root.stowLayout[si];
                         if (tgtIdsS && tgtIdsS.length >= 2) {
                             type = "insertIn"; tIndex = si; sHlIndex = si; sHlMode = "insertIn";
-                            sMIdx = root.memberInsertIndex(ss, wx, false);
+                            sMIdx = root.memberInsertIndex(ss, wx, false, true);
                         } else { type = "merge"; tIndex = si; sHlIndex = si; sHlMode = "merge"; gBefore = sfx < 0.5; }
                     }
                     break;
@@ -1768,7 +1792,7 @@ Item {
                     var skk = root.stowSlotItems[sk2];
                     if (!skk)
                         continue;
-                    var skp2 = root.absPosOf(skk);
+                    var skp2 = root.absPosOf(skk, true);
                     if (wx < skp2.x + skk.width / 2) { sp2 = sk2; break; }
                 }
                 type = "insert"; tIndex = sp2; zone = "stow"; stowDone = true;
@@ -1802,7 +1826,7 @@ Item {
                         var tgtIds = root.zoneLayout[root.dispToDataIdx(i)];
                         if (tgtIds && tgtIds.length >= 2) {
                             type = "insertIn"; tIndex = i; hlIndex = i; hlMode = "insertIn";
-                            mIdx = root.memberInsertIndex(s, wx, false);
+                            mIdx = root.memberInsertIndex(s, wx, false, false);
                         } else { type = "merge"; tIndex = i; hlIndex = i; hlMode = "merge"; gBefore = fx < 0.5; }
                     }
                     break;
@@ -2120,7 +2144,7 @@ Item {
             onPressed: e => {
                 // 抓住整块=正在整理：先掐掉待发的临时自动关，别拖到一半抽屉收走
                 Comp.UiState.cancelStowClose();
-                var ap = root.absPosOf(blkMa);
+                var ap = root.absPosOf(blkMa, root.blockStowed[blkMa.blockKey]);
                 blkPressX = ap.x + e.x;
                 blkPressY = ap.y + e.y;
                 blkLastX = blkPressX;
@@ -2129,7 +2153,7 @@ Item {
             onPositionChanged: e => {
                 if (!pressed)
                     return;
-                var ap = root.absPosOf(blkMa);
+                var ap = root.absPosOf(blkMa, root.blockStowed[blkMa.blockKey]);
                 var wx = ap.x + e.x;
                 var wy = ap.y + e.y;
                 blkLastX = wx;
@@ -2267,7 +2291,7 @@ Item {
                     property bool grabbing: false
                     onPressed: mouseEvent => { pressPt = Qt.point(mouseEvent.x, mouseEvent.y); armed = true; }
                     onPositionChanged: mouseEvent => {
-                        var sp = root.absPosOf(slot);
+                        var sp = root.absPosOf(slot, slot.zoneKind === "stow");
                         if (grabbing) {
                             if (root.groupActive)
                                 root.groupDragMoved(sp.x + mouseEvent.x, sp.y + mouseEvent.y);
@@ -2491,7 +2515,7 @@ Item {
                     property bool grabbing: false
                     onPressed: mouseEvent => { pressPt = Qt.point(mouseEvent.x, mouseEvent.y); armed = true; }
                     onPositionChanged: mouseEvent => {
-                        var sp = root.absPosOf(slot);
+                        var sp = root.absPosOf(slot, slot.zoneKind === "stow");
                         if (grabbing) {
                             if (root.groupActive)
                                 root.groupDragMoved(sp.x + mouseEvent.x, sp.y + mouseEvent.y);
@@ -3035,7 +3059,7 @@ Item {
                             trayPressButton = e.button;
                             if (e.button !== Qt.LeftButton)
                                 return;
-                            var ap = root.absPosOf(trayMouse);
+                            var ap = root.absPosOf(trayMouse, root.blockStowed["tray"]);
                             trayPressPt = Qt.point(ap.x + e.x, ap.y + e.y);
                             trayLastX = trayPressPt.x;
                             trayLastY = trayPressPt.y;
@@ -3044,7 +3068,7 @@ Item {
                         onPositionChanged: e => {
                             if (!trayPressing || trayPressButton !== Qt.LeftButton)
                                 return;
-                            var ap2 = root.absPosOf(trayMouse);
+                            var ap2 = root.absPosOf(trayMouse, root.blockStowed["tray"]);
                             var wx = ap2.x + e.x, wy = ap2.y + e.y;
                             trayLastX = wx; trayLastY = wy;
                             if (!trayDragging) {

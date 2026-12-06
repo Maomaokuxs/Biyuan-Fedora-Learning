@@ -175,6 +175,19 @@ Rectangle {
             y += n.y;
             n = n.parent;
         }
+        // 抽屉里的 pill：走到的是抽屉窗口坐标；拖拽信号以栏窗口坐标为准，
+        // 须按方向平移到栏窗口坐标（与 Bar/ToolsGroup 的 toBarCoords 同表）。
+        // drawerMode 只在抽屉槽领养时为真，栏里为假。
+        if (root.drawerMode) {
+            if (UiState.barDirection === "right")
+                x -= UiState.barWinWOpen - UiState.barBgW;
+            else if (UiState.barDirection === "left")
+                x += UiState.barBgW;
+            else if (UiState.barDirection === "top")
+                y += 46;
+            else if (UiState.barDirection === "bottom")
+                y -= 42;
+        }
         return Qt.point(x, y);
     }
 

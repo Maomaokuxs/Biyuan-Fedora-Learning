@@ -126,6 +126,16 @@ QtObject {
     property bool stowOpen: false
     property bool stowPersistent: false
     property string stowScreen: ""
+    // 抽屉独立窗口取 Bar 数据的通道：Bar 启动时按屏登记自己，
+    // 抽屉窗口经 barByScreen 取本屏 Bar（跨 Variants 看不到 barInst，
+    // 只能走单例）。整体重赋新对象才发通知（var map 只改内容不通知，
+    // 与 setAnchor 的 Object.assign 同款；不要原地改完再赋回同一对象）。
+    property var barByScreen: ({})
+    function registerBar(screenName: string, bar: var) {
+        var m = Object.assign({}, root.barByScreen);
+        m[screenName] = bar;
+        root.barByScreen = m;
+    }
     // 搬家模式（第三段）：栏背景空白处向屏内拉过 110px 进入；moveEdge 为
     // 指针最近边（松手即停靠该边，走同一 setBarDirection）；同边松手不换
     // 方向、只按抽屉规则（向内 >24 已在 24px 处开了持久抽屉）。单屏拖拽，
