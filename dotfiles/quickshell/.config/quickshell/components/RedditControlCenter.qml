@@ -702,9 +702,9 @@ Item {
     }
 
     // ---- 壁纸页后端：壁纸列表复用 wallthumbs.sh，动态取色开关接
-    // theme-sync.sh 的 palette-mode 契约（~/.config/by-mgr/palette-mode：
+    // theme-sync.sh 的 palette-mode 契约（~/.config/by-mgr/state/palette-mode：
     // dynamic/default，缺省 dynamic；默认色板
-    // ~/.config/by-mgr/default-palette.json；选中的变体
+    // ~/.config/by-mgr/state/default-palette.json；选中的变体
     // ~/.cache/by-mgr/selected-palette.json）。四象限均色（palList）直接调
     // huehub quadrant 取四个区的均色，按左上/右上/左下/右下排成 2×2 展示。
     Item {
@@ -774,7 +774,7 @@ Item {
                 m = dynColor.prevMode;
                 dynColor.on = true;
             }
-            var cmd = "printf '%s' '" + m + "' > ~/.config/by-mgr/palette-mode";
+            var cmd = "printf '%s' '" + m + "' > ~/.config/by-mgr/state/palette-mode";
             if (wallList.current !== "")
                 cmd += " && bash ~/.config/niri/scripts/theme-sync.sh '" + wallList.current.replace(/'/g, "'\\''") + "'";
             dynApplyProc.command = ["bash", "-c", cmd];
@@ -784,7 +784,7 @@ Item {
         Timer { id: dynConfirmTimer; interval: 1500; onTriggered: dynColor.refresh(); }
         Process {
             id: dynModeProc
-            command: ["bash", "-c", "cat ~/.config/by-mgr/palette-mode 2>/dev/null"]
+            command: ["bash", "-c", "cat ~/.config/by-mgr/state/palette-mode 2>/dev/null"]
             stdout: StdioCollector {
                 onStreamFinished: {
                     var t = String(text).trim();
@@ -821,7 +821,7 @@ Item {
             if (wallList.current === "") return;
             var wall = wallList.current.replace(/'/g, "'\\''");
             var mode = modeName();
-            palApplyProc.command = ["bash", "-c", "WALL='" + wall + "'; ENG=$(awk -F= '/^engine *=/ {gsub(/[\" ]/, \"\", $2); print $2; exit}' ~/.config/huehub/config.toml 2>/dev/null); [ -z \"$ENG\" ] && ENG=hellwal; \"$HOME\"/.local/bin/huehub quadrant-palette --wallpaper \"$WALL\" " + (root.isNight ? "--dark" : "--light") + " | jq '.\"" + quad + "\"' > ~/.cache/by-mgr/selected-palette.json && printf '%s' \"$ENG|" + mode + "\" > ~/.config/by-mgr/selected-variant && printf dynamic > ~/.config/by-mgr/palette-mode && bash ~/.config/niri/scripts/theme-sync.sh \"$WALL\""];
+            palApplyProc.command = ["bash", "-c", "WALL='" + wall + "'; ENG=$(awk -F= '/^engine *=/ {gsub(/[\" ]/, \"\", $2); print $2; exit}' ~/.config/huehub/config.toml 2>/dev/null); [ -z \"$ENG\" ] && ENG=hellwal; \"$HOME\"/.local/bin/huehub quadrant-palette --wallpaper \"$WALL\" " + (root.isNight ? "--dark" : "--light") + " | jq '.\"" + quad + "\"' > ~/.cache/by-mgr/selected-palette.json && printf '%s' \"$ENG|" + mode + "\" > ~/.config/by-mgr/state/selected-variant && printf dynamic > ~/.config/by-mgr/state/palette-mode && bash ~/.config/niri/scripts/theme-sync.sh \"$WALL\""];
             palApplyProc.running = true;
             palList.selectedQuad = quad;
         }
