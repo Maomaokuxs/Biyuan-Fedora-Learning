@@ -279,16 +279,16 @@ fi
 
 # 选中的取色方式（控制中心点色卡时记在 selected-variant）：换壁纸只清色值、
 # 不清方式，取色仍用这个引擎；无选中时走 THEME_ENGINE/默认。
-if [ -f "$HOME/.config/by-mgr/selected-variant" ]; then
-    _VARIANT_ENGINE=$(cut -d'|' -f1 "$HOME/.config/by-mgr/selected-variant" 2>/dev/null | tr -d '[:space:]')
+if [ -f "$HOME/.config/by-mgr/state/selected-variant" ]; then
+    _VARIANT_ENGINE=$(cut -d'|' -f1 "$HOME/.config/by-mgr/state/selected-variant" 2>/dev/null | tr -d '[:space:]')
     case "$_VARIANT_ENGINE" in
         wallust|hellwal) export THEME_ENGINE="$_VARIANT_ENGINE" ;;
     esac
 fi
 
-DEFAULT_PALETTE="$HOME/.config/by-mgr/default-palette.json"
+DEFAULT_PALETTE="$HOME/.config/by-mgr/state/default-palette.json"
 SELECTED_PALETTE="$HOME/.cache/by-mgr/selected-palette.json"
-PALETTE_MODE="$(cat "$HOME/.config/by-mgr/palette-mode" 2>/dev/null | tr -d '[:space:]')"
+PALETTE_MODE="$(cat "$HOME/.config/by-mgr/state/palette-mode" 2>/dev/null | tr -d '[:space:]')"
 PALETTE_SRC="wallpaper"
 if [ "$PALETTE_MODE" = "default" ] && [ -f "$DEFAULT_PALETTE" ]; then
     PALETTE_SRC="default"
