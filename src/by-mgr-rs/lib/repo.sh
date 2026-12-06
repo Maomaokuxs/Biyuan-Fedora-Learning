@@ -8,8 +8,8 @@ source "$SCRIPT_DIR/utils.sh"
 op="${1:-menu}"
 
 export_list() {
-    mkdir -p "$USER_CONFIG_DIR"
-    local dest="$USER_CONFIG_DIR/repos.list"
+    mkdir -p "$CONFIG_DIR"
+    local dest="$CONFIG_DIR/repos.list"
     local out
     out=$(dnf repolist --enabled 2>/dev/null || true)
     local lines=("# Biyuan 自动生成的仓库备份清单")
@@ -115,7 +115,7 @@ clean_repos() {
     fi
 }
 replenish() {
-    local src="$USER_CONFIG_DIR/repos.list"
+    local src="$CONFIG_DIR/repos.list"
     [ -f "$src" ] || { echo "未找到清单 $src" >&2; exit 1; }
     local enabled
     enabled=$(dnf repolist --enabled 2>/dev/null || true)
@@ -143,7 +143,7 @@ replenish() {
     fi
 }
 edit_list() {
-    local path="$USER_CONFIG_DIR/repos.list"
+    local path="$CONFIG_DIR/repos.list"
     mkdir -p "$(dirname "$path")"
     if [ ! -f "$path" ]; then
         printf '# Biyuan 仓库清单\n# 每行一个：repo <repoid> 或 copr <author>/<project>\n' > "$path"
