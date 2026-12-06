@@ -7,8 +7,11 @@ Rectangle {
     property string pillText: ""
     property int textSize: 14
     // 竖条图标字号：跟 UiState.iconSize（栏空白处滚轮调，14–24，默认 20）；
-    // 左区 8 个工具按 14×uiScale 跟。横条 label 仍走 textSize，不动。
+    // 左区 8 个工具按 14×uiScale 跟，栏上端再 ×1.25（bigToolIcon，抽屉里不放大）。
+    // 横条 label 仍走 textSize，不动。
     property int iconSize: UiState.iconSize
+    // 上端小工具图标放大开关：仅左区 8 工具声明处设 true；抽屉模式不生效。
+    property bool bigToolIcon: false
     property bool bold: false
     property string normalBg: "#998c8c"  // FALLBACK: Bar 必传 baseBg/normalBg，此值走不到
     property string normalFg: "#6a442f"  // FALLBACK: Bar 必传 baseFg/normalFg，此值走不到
@@ -312,7 +315,7 @@ Rectangle {
             visible: text !== "" && !(root.pillId === "clock" && !root.drawerMode)
             text: root.vIcon
             font.family: root.fontFamily
-            font.pixelSize: root.iconSize
+            font.pixelSize: (root.bigToolIcon && !root.drawerMode) ? root.iconSize * 1.25 : root.iconSize
             font.bold: root.bold
             color: root.bare ? root.bareFg : (mouse.containsMouse ? root.normalBg : root.normalFg)
         }
