@@ -105,6 +105,9 @@ pub fn init_local_share(cfg: &AppConfig) -> Result<()> {
     // by-mgr 独立目录：~/.config/by-mgr 实目录，不再 stow 链接
     let _ = std::fs::remove_file(home.join(".config/by-mgr"));
     let _ = std::fs::create_dir_all(home.join(".config/by-mgr"))?;
+    let _ = std::fs::create_dir_all(home.join(".config/by-mgr/config"))?;
+    let _ = std::fs::create_dir_all(home.join(".config/by-mgr/state"))?;
+    let _ = std::fs::create_dir_all(home.join(".config/by-mgr/data"))?;
     let _ = std::fs::create_dir_all(home.join(".config/by-mgr/templates"))?;
     let src_tpl = cfg.repo_dir.join("dotfiles/by-mgr/.config/by-mgr/templates");
     if src_tpl.is_dir() {
