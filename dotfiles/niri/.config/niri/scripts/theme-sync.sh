@@ -268,12 +268,12 @@ THEME_NIGHT=false
 _debug "theme mode night=$THEME_NIGHT"
 if $THEME_NIGHT; then MODE_FLAG="--dark"; OTHER_MODE_FLAG="--light"; else MODE_FLAG="--light"; OTHER_MODE_FLAG="--dark"; fi
 
-# theme-engine=off 短路：不取色、不分发（壁纸编排已在前面完成）。--preview
+# engine=off 短路：不取色、不分发（壁纸编排已在前面完成）。--preview
 # 时按失败处理（不输出 JSON，静默 exit 1），与旧预览失败行为一致。
-ENGINE_SETTING="${THEME_ENGINE:-$(cat "$HOME/.config/by-mgr/theme-engine" 2>/dev/null)}"
+ENGINE_SETTING="${THEME_ENGINE:-$(awk -F= '/^engine *=/ {gsub(/[" ]/, "", $2); print $2; exit}' "$HOME/.config/huehub/config.toml" 2>/dev/null)}"
 ENGINE_SETTING="$(printf '%s' "$ENGINE_SETTING" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 if [ "$ENGINE_SETTING" = "off" ]; then
-    _debug "theme-engine=off, skip color sync"
+    _debug "engine=off, skip color sync"
     if $PREVIEW; then exit 1; else exit 0; fi
 fi
 
