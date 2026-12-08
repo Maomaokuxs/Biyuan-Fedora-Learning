@@ -285,8 +285,8 @@ QtObject {
         root.barBgOpacityWriter.command = ["bash", "-c", "printf '%s' '" + n.toFixed(2) + "' > ~/.cache/by-mgr/qs-bar-bg-opacity"];
         root.barBgOpacityWriter.running = true;
     }
-    // 徽标大小：16–28，默认 24（加大后；改前竖屏 20、横屏 14）
-    property int launcherSize: 24
+    // 徽标大小：16–28，默认 18（2026-12-08 用户定：24 缩小 25%；改前竖屏 20、横屏 14）
+    property int launcherSize: 18
     property FileView launcherSizeFile: FileView {
         path: Quickshell.env("HOME") + "/.cache/by-mgr/qs-launcher-size"
         onLoaded: {

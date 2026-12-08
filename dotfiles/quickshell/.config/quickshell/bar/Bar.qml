@@ -2648,7 +2648,7 @@ Item {
         Comp.Pill {
             id: launcherPill
             normalBg: theme.frameBg; normalFg: theme.fg
-            pillText: Comp.Icons.launcher; textSize: Comp.UiState.launcherSize; iconSize: Comp.UiState.launcherSize; fixedWidth: root.vertical ? 34.8 * Comp.UiState.uiScale : 34.8 // 启动器是块本体：徽标字号走 launcherSize（默认 24，加大后），竖屏 vIcon 与横屏 label 同值；宽仍占 34.8 外框（竖屏按比例缩放，tileW 跟着走）
+            pillText: Comp.Icons.launcher; textSize: Comp.UiState.launcherSize; iconSize: Comp.UiState.launcherSize; fixedWidth: root.vertical ? 34.8 * Comp.UiState.uiScale : 34.8 // 启动器是块本体：徽标字号走 launcherSize（默认 18），竖屏 vIcon 与横屏 label 同值；宽仍占 34.8 外框（竖屏按比例缩放，tileW 跟着走）
             clickLeft: "rofi -show drun"
             clickRight: "bash " + Comp.Exec.commonDir + "/toggle-left.sh"
         }
