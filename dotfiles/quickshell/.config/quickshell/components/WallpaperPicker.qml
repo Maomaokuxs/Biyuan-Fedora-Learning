@@ -646,14 +646,9 @@ Item {
                 anchors { top: parent.top; left: parent.left; right: parent.right }
                 height: 1; color: Qt.alpha(root.theme.muted, 0.25)
             }
-            Text {
-                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                text: "hellwal 取色预览"
-                font.family: root.theme.fontFamily; font.pixelSize: 12; font.bold: true; color: root.theme.fg
-            }
             Row {
                 id: swatchRow
-                anchors { left: parent.left; leftMargin: 110; verticalCenter: parent.verticalCenter }
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 spacing: 12
                 Repeater {
                     model: [
