@@ -220,6 +220,132 @@ QtObject {
         root.iconSizeWriter.running = true;
     }
 
+    // ---- 样式设置（控制中心设置页，落盘 ~/.cache/by-mgr/qs-*，实时生效）----
+    // 注意：滑条是 onMoved 直改属性（实时预览、不写盘）、onReleased
+    // 调 setter 落盘；所以 setter 收到与当前值相同的值也要写盘，
+    // 这里不设「值相同就返回」的早退（与 iconSize/barDirection 不同）。
+    // 胶囊圆角：0–20，默认 10（与改前写死值一致）
+    property int pillRadius: 10
+    property FileView pillRadiusFile: FileView {
+        path: Quickshell.env("HOME") + "/.cache/by-mgr/qs-pill-radius"
+        onLoaded: {
+            var n = parseInt(text().trim(), 10);
+            if (!isNaN(n))
+                root.pillRadius = Math.max(0, Math.min(20, n));
+        }
+    }
+    property Process pillRadiusWriter: Process {
+        command: ["bash", "-c", "true"]
+    }
+    function setPillRadius(n: int) {
+        n = Math.max(0, Math.min(20, n));
+        if (n !== root.pillRadius)
+            root.pillRadius = n;
+        root.pillRadiusWriter.command = ["bash", "-c", "printf '%s' '" + n + "' > ~/.cache/by-mgr/qs-pill-radius"];
+        root.pillRadiusWriter.running = true;
+    }
+    // bar 背景开关：默认开（关掉后 bar 底色不画，悬浮透明条）
+    property bool barBgShow: true
+    property FileView barBgShowFile: FileView {
+        path: Quickshell.env("HOME") + "/.cache/by-mgr/qs-bar-bg"
+        onLoaded: {
+            var t = text().trim();
+            if (t === "0" || t === "off" || t === "false")
+                root.barBgShow = false;
+            else if (t === "1" || t === "on" || t === "true")
+                root.barBgShow = true;
+        }
+    }
+    property Process barBgShowWriter: Process {
+        command: ["bash", "-c", "true"]
+    }
+    function setBarBgShow(on: bool) {
+        if (on !== root.barBgShow)
+            root.barBgShow = on;
+        root.barBgShowWriter.command = ["bash", "-c", "printf '%s' '" + (on ? "1" : "0") + "' > ~/.cache/by-mgr/qs-bar-bg"];
+        root.barBgShowWriter.running = true;
+    }
+    // bar 背景透明度：0.3–1，默认 1（现状不透明）
+    property real barBgOpacity: 1
+    property FileView barBgOpacityFile: FileView {
+        path: Quickshell.env("HOME") + "/.cache/by-mgr/qs-bar-bg-opacity"
+        onLoaded: {
+            var n = parseFloat(text().trim());
+            if (!isNaN(n))
+                root.barBgOpacity = Math.max(0.3, Math.min(1, n));
+        }
+    }
+    property Process barBgOpacityWriter: Process {
+        command: ["bash", "-c", "true"]
+    }
+    function setBarBgOpacity(n: real) {
+        n = Math.max(0.3, Math.min(1, n));
+        if (Math.abs(n - root.barBgOpacity) > 0.001)
+            root.barBgOpacity = n;
+        root.barBgOpacityWriter.command = ["bash", "-c", "printf '%s' '" + n.toFixed(2) + "' > ~/.cache/by-mgr/qs-bar-bg-opacity"];
+        root.barBgOpacityWriter.running = true;
+    }
+    // 徽标大小：16–28，默认 24（加大后；改前竖屏 20、横屏 14）
+    property int launcherSize: 24
+    property FileView launcherSizeFile: FileView {
+        path: Quickshell.env("HOME") + "/.cache/by-mgr/qs-launcher-size"
+        onLoaded: {
+            var n = parseInt(text().trim(), 10);
+            if (!isNaN(n))
+                root.launcherSize = Math.max(16, Math.min(28, n));
+        }
+    }
+    property Process launcherSizeWriter: Process {
+        command: ["bash", "-c", "true"]
+    }
+    function setLauncherSize(n: int) {
+        n = Math.max(16, Math.min(28, n));
+        if (n !== root.launcherSize)
+            root.launcherSize = n;
+        root.launcherSizeWriter.command = ["bash", "-c", "printf '%s' '" + n + "' > ~/.cache/by-mgr/qs-launcher-size"];
+        root.launcherSizeWriter.running = true;
+    }
+    // 胶囊间距：0–12，默认 2（与改前写死值一致）
+    property int pillGap: 2
+    property FileView pillGapFile: FileView {
+        path: Quickshell.env("HOME") + "/.cache/by-mgr/qs-pill-gap"
+        onLoaded: {
+            var n = parseInt(text().trim(), 10);
+            if (!isNaN(n))
+                root.pillGap = Math.max(0, Math.min(12, n));
+        }
+    }
+    property Process pillGapWriter: Process {
+        command: ["bash", "-c", "true"]
+    }
+    function setPillGap(n: int) {
+        n = Math.max(0, Math.min(12, n));
+        if (n !== root.pillGap)
+            root.pillGap = n;
+        root.pillGapWriter.command = ["bash", "-c", "printf '%s' '" + n + "' > ~/.cache/by-mgr/qs-pill-gap"];
+        root.pillGapWriter.running = true;
+    }
+    // 栏字号：10–20，默认 14（与改前写死值一致）
+    property int barFontSize: 14
+    property FileView barFontSizeFile: FileView {
+        path: Quickshell.env("HOME") + "/.cache/by-mgr/qs-bar-font-size"
+        onLoaded: {
+            var n = parseInt(text().trim(), 10);
+            if (!isNaN(n))
+                root.barFontSize = Math.max(10, Math.min(20, n));
+        }
+    }
+    property Process barFontSizeWriter: Process {
+        command: ["bash", "-c", "true"]
+    }
+    function setBarFontSize(n: int) {
+        n = Math.max(10, Math.min(20, n));
+        if (n !== root.barFontSize)
+            root.barFontSize = n;
+        root.barFontSizeWriter.command = ["bash", "-c", "printf '%s' '" + n + "' > ~/.cache/by-mgr/qs-bar-font-size"];
+        root.barFontSizeWriter.running = true;
+    }
+
 
     // 通知文本消毒：剥掉 ANSI/OSC 转义序列与控制字符。
     // 有些发送方（如 kwrited 转发的 wall 广播）会把终端调色序列塞进正文，

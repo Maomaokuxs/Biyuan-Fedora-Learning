@@ -30,7 +30,7 @@ Item {
     RowLayout {
         id: hLay
         anchors.fill: parent
-        spacing: 2
+        spacing: Comp.UiState.pillGap
         visible: !root.vertical
     }
     ColumnLayout {
@@ -41,7 +41,7 @@ Item {
         // 锚点+边距，不写死 y、不按屏高算死
         anchors.topMargin: 10
         anchors.bottomMargin: 10
-        spacing: 2 // 块间间距 +1：上区各块之间 1→2
+        spacing: Comp.UiState.pillGap // 块间间距 +1：上区各块之间 1→2
         visible: root.vertical
     }
     // 时钟居中容器（横向顶栏）：时钟固定在栏正中，不跟胶囊区走；
@@ -2280,7 +2280,7 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                radius: 10
+                radius: Comp.UiState.pillRadius
                 visible: slot.slotIds.length >= 2 && slot.anyShown
                 color: slot.anchorPill ? slot.anchorPill.normalBg : "transparent"
                 MouseArea {
@@ -2335,7 +2335,7 @@ Item {
             }
             Rectangle {
                 anchors.fill: parent
-                radius: 10
+                radius: Comp.UiState.pillRadius
                 color: "transparent"
                 border.width: 2
                 border.color: root.theme.clockBg
@@ -2504,7 +2504,7 @@ Item {
 
             Rectangle {
                 anchors.fill: parent
-                radius: 10
+                radius: Comp.UiState.pillRadius
                 visible: slot.slotIds.length >= 2 && slot.anyShown
                 color: slot.anchorPill ? slot.anchorPill.normalBg : "transparent"
                 MouseArea {
@@ -2559,7 +2559,7 @@ Item {
             }
             Rectangle {
                 anchors.fill: parent
-                radius: 10
+                radius: Comp.UiState.pillRadius
                 color: "transparent"
                 border.width: 2
                 border.color: root.theme.clockBg
@@ -2648,7 +2648,7 @@ Item {
         Comp.Pill {
             id: launcherPill
             normalBg: theme.frameBg; normalFg: theme.fg
-            pillText: Comp.Icons.launcher; textSize: root.vertical ? Comp.UiState.iconSize : 14; fixedWidth: root.vertical ? 34.8 * Comp.UiState.uiScale : 34.8 // 启动器是块本体、vertical 恒 false，走横条 label：竖屏跟 UiState.iconSize（滚轮调）、横屏 14px，宽仍占 34.8 外框（竖屏按比例缩放，tileW 跟着走）
+            pillText: Comp.Icons.launcher; textSize: Comp.UiState.launcherSize; iconSize: Comp.UiState.launcherSize; fixedWidth: root.vertical ? 34.8 * Comp.UiState.uiScale : 34.8 // 启动器是块本体：徽标字号走 launcherSize（默认 24，加大后），竖屏 vIcon 与横屏 label 同值；宽仍占 34.8 外框（竖屏按比例缩放，tileW 跟着走）
             clickLeft: "rofi -show drun"
             clickRight: "bash " + Comp.Exec.commonDir + "/toggle-left.sh"
         }
@@ -3014,7 +3014,7 @@ Item {
             width: root.vertical ? launcherPill.width : trayRow.implicitWidth + 12
             Layout.preferredWidth: animW
             Layout.preferredHeight: root.vertical ? animH : 32
-            radius: 10
+            radius: Comp.UiState.pillRadius
             clip: true
             color: theme.accent
 
@@ -3213,7 +3213,7 @@ Item {
     // 胶囊区：按 zoneLayout 渲染槽位（单颗/组合），槽位 delegate 在文件上方 slotDelegate
     Row {
         id: pillZone
-        spacing: 2
+        spacing: Comp.UiState.pillGap
         height: 32
         Layout.alignment: Qt.AlignHCenter
         Repeater {
@@ -3225,7 +3225,7 @@ Item {
     // 切换时旧 delegate 销毁送仓库、新 delegate 领养，与既有重建路径一致）
     Column {
         id: pillZoneV
-        spacing: 2 // 块间间距 +1：下区各槽之间 1→2
+        spacing: Comp.UiState.pillGap // 块间间距 +1：下区各槽之间 1→2
         visible: false
         Layout.alignment: Qt.AlignHCenter
         Repeater {

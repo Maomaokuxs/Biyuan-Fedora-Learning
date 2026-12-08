@@ -5,7 +5,7 @@ import QtQuick.Layouts
 Rectangle {
     id: root
     property string pillText: ""
-    property int textSize: 14
+    property int textSize: UiState.barFontSize
     // 竖条图标字号：跟 UiState.iconSize（栏空白处滚轮调，14–24，默认 20）；
     // 左区 8 个工具按 14×uiScale 跟，栏上端再 ×1.25（bigToolIcon，抽屉里不放大）。
     // 横条 label 仍走 textSize，不动。
@@ -265,7 +265,7 @@ Rectangle {
     width: contentW
     Layout.preferredWidth: animW
     Layout.preferredHeight: root.vertical ? animH : 32
-    radius: 10
+    radius: UiState.pillRadius
     clip: true
     Behavior on scale { NumberAnimation { duration: 80; easing.type: Easing.OutQuad } }
     // 依次点亮：wave 按离中心距离排队从中间漫开，wipe 从左往右扫，

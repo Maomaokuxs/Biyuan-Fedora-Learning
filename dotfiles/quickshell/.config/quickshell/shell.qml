@@ -299,6 +299,9 @@ ShellRoot {
                 width: barWin.barVertical ? Comp.UiState.barBgW : parent.width
                 height: barWin.barVertical ? parent.height : 46
                 z: 3
+                // 样式设置：bar 背景开关（关 = 悬浮透明条）与透明度
+                visible: Comp.UiState.barBgShow
+                opacity: Comp.UiState.barBgOpacity
                 // 四角全 0（直角）
                 property real rTL: 0
                 property real rTR: 0

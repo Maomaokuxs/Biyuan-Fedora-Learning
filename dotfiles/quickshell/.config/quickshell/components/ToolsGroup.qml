@@ -1943,7 +1943,7 @@ Item {
             normalBg: theme.accent
             normalFg: (barState.recC === "recording" || barState.recC === "kernel" || barState.recC === "many" || barState.recC === "inhibited") ? theme.clockFg : theme.fg
             pillText: barState.recT
-            textSize: 14
+            textSize: UiState.barFontSize
             iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             bigToolIcon: true
             onLeftClicked: {
@@ -1965,7 +1965,7 @@ Item {
             dragEnabled: true
             normalBg: theme.accent; normalFg: theme.fg
             pillText: barState.shotT
-            textSize: 14
+            textSize: UiState.barFontSize
             iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             bigToolIcon: true
             onLeftClicked: root.exec.sh("babry")
@@ -1980,7 +1980,7 @@ Item {
             dragEnabled: true
             normalBg: theme.accent; normalFg: theme.fg
             pillText: barState.pickT
-            textSize: 14
+            textSize: UiState.barFontSize
             iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             bigToolIcon: true
             onLeftClicked: root.exec.sh("bash " + root.exec.commonDir + "/pick-color.sh")
@@ -1995,7 +1995,7 @@ Item {
             dragEnabled: true
             normalBg: theme.accent; normalFg: theme.fg
             pillText: barState.clipT
-            textSize: 14
+            textSize: UiState.barFontSize
             iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             bigToolIcon: true
             onLeftClicked: root.exec.sh("copyq toggle")
@@ -2011,7 +2011,7 @@ Item {
             dragEnabled: true
             normalBg: theme.accent; normalFg: theme.fg
             pillText: barState.gammaT
-            textSize: 14
+            textSize: UiState.barFontSize
             iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             bigToolIcon: true
             onLeftClicked: {
@@ -2029,7 +2029,7 @@ Item {
             dragEnabled: true
             normalBg: theme.accent; normalFg: theme.fg
             pillText: barState.themeT
-            textSize: 14
+            textSize: UiState.barFontSize
             iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             bigToolIcon: true
             onLeftClicked: {
@@ -2047,7 +2047,7 @@ Item {
             dragEnabled: true
             normalBg: theme.accent; normalFg: theme.fg
             pillText: icons.wallpaper
-            textSize: 14
+            textSize: UiState.barFontSize
             iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             bigToolIcon: true
             onLeftClicked: root.uiState.toggleWallpaperPicker(root.screenName)
@@ -2062,7 +2062,7 @@ Item {
             dragEnabled: true
             normalBg: theme.accent; normalFg: theme.fg
             pillText: barState.screenT
-            textSize: 14
+            textSize: UiState.barFontSize
             iconSize: root.uiState ? 14 * root.uiState.uiScale : 14
             bigToolIcon: true
             onLeftClicked: {

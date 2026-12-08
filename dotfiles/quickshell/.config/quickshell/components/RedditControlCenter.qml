@@ -2002,6 +2002,104 @@ Item {
                             }
                         }
                     }
+                    // 样式设置：胶囊圆角 / bar 背景 / 徽标大小 / 胶囊间距 / 栏字号
+                    // 滑条 onMoved 直改属性实时预览，onReleased 调 setter 落盘
+                    Rectangle {
+                        width: parent.width; radius: 16
+                        color: root.redditCard
+                        height: styleCol.implicitHeight + 28
+                        Column {
+                            id: styleCol
+                            anchors { fill: parent; margins: 14 }
+                            spacing: 12
+                            Text { text: "样式"; font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: root.redditFg }
+                            Row {
+                                width: parent.width; spacing: 10
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 88; text: "胶囊圆角"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditFg }
+                                SliderBar {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 88 - 44 - 20
+                                    showKnob: false
+                                    trackHeight: 10
+                                    theme: ({ fg: root.redditGold, muted: root.redditTrack })
+                                    value01: UiState.pillRadius / 20
+                                    onMoved: ratio => { UiState.pillRadius = Math.round(ratio * 20); }
+                                    onReleased: ratio => { UiState.setPillRadius(Math.round(ratio * 20)); }
+                                }
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 44; horizontalAlignment: Text.AlignRight; text: UiState.pillRadius + "px"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditFg }
+                            }
+                            Row {
+                                width: parent.width; spacing: 10
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 88; text: "背景透明度"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditFg }
+                                SliderBar {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 88 - 44 - 20
+                                    showKnob: false
+                                    trackHeight: 10
+                                    theme: ({ fg: root.redditGold, muted: root.redditTrack })
+                                    value01: (UiState.barBgOpacity - 0.3) / 0.7
+                                    onMoved: ratio => { UiState.barBgOpacity = 0.3 + ratio * 0.7; }
+                                    onReleased: ratio => { UiState.setBarBgOpacity(0.3 + ratio * 0.7); }
+                                }
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 44; horizontalAlignment: Text.AlignRight; text: Math.round(UiState.barBgOpacity * 100) + "%"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditFg }
+                            }
+                            Row {
+                                width: parent.width; spacing: 10
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 88; text: "徽标大小"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditFg }
+                                SliderBar {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 88 - 44 - 20
+                                    showKnob: false
+                                    trackHeight: 10
+                                    theme: ({ fg: root.redditGold, muted: root.redditTrack })
+                                    value01: (UiState.launcherSize - 16) / 12
+                                    onMoved: ratio => { UiState.launcherSize = Math.round(16 + ratio * 12); }
+                                    onReleased: ratio => { UiState.setLauncherSize(Math.round(16 + ratio * 12)); }
+                                }
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 44; horizontalAlignment: Text.AlignRight; text: UiState.launcherSize + "px"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditFg }
+                            }
+                            Row {
+                                width: parent.width; spacing: 10
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 88; text: "胶囊间距"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditFg }
+                                SliderBar {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 88 - 44 - 20
+                                    showKnob: false
+                                    trackHeight: 10
+                                    theme: ({ fg: root.redditGold, muted: root.redditTrack })
+                                    value01: UiState.pillGap / 12
+                                    onMoved: ratio => { UiState.pillGap = Math.round(ratio * 12); }
+                                    onReleased: ratio => { UiState.setPillGap(Math.round(ratio * 12)); }
+                                }
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 44; horizontalAlignment: Text.AlignRight; text: UiState.pillGap + "px"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditFg }
+                            }
+                            Row {
+                                width: parent.width; spacing: 10
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 88; text: "栏字号"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditFg }
+                                SliderBar {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: parent.width - 88 - 44 - 20
+                                    showKnob: false
+                                    trackHeight: 10
+                                    theme: ({ fg: root.redditGold, muted: root.redditTrack })
+                                    value01: (UiState.barFontSize - 10) / 10
+                                    onMoved: ratio => { UiState.barFontSize = Math.round(10 + ratio * 10); }
+                                    onReleased: ratio => { UiState.setBarFontSize(Math.round(10 + ratio * 10)); }
+                                }
+                                Text { anchors.verticalCenter: parent.verticalCenter; width: 44; horizontalAlignment: Text.AlignRight; text: UiState.barFontSize + "px"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditFg }
+                            }
+                            Row {
+                                width: parent.width; spacing: 10
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: "bar 背景"; font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditFg }
+                                Text { anchors.verticalCenter: parent.verticalCenter; text: UiState.barBgShow ? "显示" : "隐藏"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                Item { width: 1; height: 1 }
+                                ToggleSwitch {
+                                    anchors.verticalCenter: parent.verticalCenter; isOn: UiState.barBgShow
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: UiState.setBarBgShow(!UiState.barBgShow) }
+                                }
+                            }
+                        }
+                    }
                 }
                 Column {
                     id: page7
