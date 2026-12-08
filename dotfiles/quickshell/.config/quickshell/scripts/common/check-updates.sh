@@ -9,13 +9,14 @@
 # --color=never 去掉 ANSI 颜色码；--cacheonly 只读缓存、不刷元数据（元数据由 dnf-makecache-6h 定时器 6 小时刷一次）。干跑约 1 秒。
 # 启动那次必须刷成功：dnf 可能被锁（dnf-makecache 在跑）或网络未就绪，单次跑失败
 # 就重试。成功只看输出能不能解析，不看退出码：dnf upgrade --assumeno 有更新时
-# 退出码是 1（等于“有事要装但你说了不装”，12-04 已确认），只认 0 会把“有更新”
-# 当成失败，5 次重试全败、零输出，胶囊直接消失。真失败（锁、没网、dnf 挂了）的
-# 输出是空的或没有 Upgrading/Nothing to do，解析不到才算失败。
+# 退出码是 1（等于“有事要装但你说了不装”，12-04 已确认、12-08 实测 28 个包时 rc=1），
+# 只认 0 会把“有更新”当成失败，5 次重试全败、零输出，胶囊直接消失。真失败
+# （锁、没网、dnf 挂了）的输出是空的或没有 Upgrading/Installing/Nothing to do，
+# 解析不到才算失败。
 UPGRADE_OUT=""
 for attempt in 1 2 3 4 5; do
     UPGRADE_OUT=$(LC_ALL=C timeout 30 dnf upgrade --cacheonly --assumeno --color=never 2>/dev/null)
-    if [ -n "$UPGRADE_OUT" ] && echo "$UPGRADE_OUT" | grep -qE '^ Upgrading:|Nothing to do'; then
+    if [ -n "$UPGRADE_OUT" ] && echo "$UPGRADE_OUT" | grep -qE 'Upgrading:|Installing:|Nothing to do'; then
         break
     fi
     UPGRADE_OUT=""
@@ -31,12 +32,16 @@ if [ -z "$UPGRADE_OUT" ]; then
     fi
     exit 0
 fi
-# 计数：交易摘要里的 Upgrading 行（无更新时没有这一行，COUNT 默认为 0）
-COUNT=$(echo "$UPGRADE_OUT" | awk '/^ Upgrading:/ {print $2; exit}')
-COUNT=${COUNT:-0}
-# 清单：Upgrading 段里以单个空格开头的新包行（replacing 行是三个空格开头，已排除），
-# 重排成与原来一致的「包名.架构 版本 仓库」格式，供 tooltip 与内核判断用
-UPDATE_LIST=$(echo "$UPGRADE_OUT" | awk '/^Upgrading:/ {in_up=1; next} /^[^ ]/ && in_up {in_up=0} in_up && /^ [^ ]/ {print $1 "." $2 " " $3 " " $4}' || true)
+# 计数：交易摘要里的 Upgrading 行 + Installing 行（无更新时都没有，COUNT 为 0）。
+# Installing 段必须算：内核包是 installonly（kernel/kernel-core/kernel-modules
+# 系列），新版走 Installing 不走 Upgrading；只数 Upgrading 会漏掉整个内核，
+# 数字比实际少、内核提醒也永远触发不了。Installing 段里还含新依赖
+# （Installing dependencies 段），同样是这次升级要装的，一并算上。
+COUNT=$(echo "$UPGRADE_OUT" | awk '/^ (Upgrading|Installing):/ {s+=$2} END {print s+0}')
+# 清单：Upgrading / Installing / Installing dependencies 三段里以单个空格开头的
+# 新包行（replacing 行是三个空格开头，已排除），重排成与原来一致的
+# 「包名.架构 版本 仓库」格式，供 tooltip 与内核判断用
+UPDATE_LIST=$(echo "$UPGRADE_OUT" | awk '/^Upgrading:/ || /^Installing:/ || /^Installing dependencies:/ {in_list=1; next} /^[^ ]/ && in_list {in_list=0} in_list && /^ [^ ]/ {print $1 "." $2 " " $3 " " $4}' || true)
 
 # 2. 判断内核更新：只认真正的内核包（kernel/kernel-core/kernel-modules
 # 系列/kernel-devel）。之前 grep -i "kernel" 是子串匹配，

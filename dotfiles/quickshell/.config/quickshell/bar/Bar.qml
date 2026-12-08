@@ -2769,9 +2769,11 @@ Item {
             dragEnabled: true
             baseBg: theme.accent; baseFg: theme.fg; hiBg: theme.hiBg; hiFg: theme.fg
             execCmd: Comp.Exec.commonDir + "/check-updates.sh"
-            pollInterval: 21600000
+            pollInterval: 1800000
             clickLeft: "kitty --hold sh -c 'sudo dnf upgrade'"
-            clickRight: "pkill -RTMIN+8 waybar"
+            // 中键刷元数据：起用户定时器的 makecache 服务（不用 sudo），
+            // 数字在下次轮询（30 分钟内）或右键重读时跟上
+            clickMiddle: "systemctl --user start dnf-makecache-6h.service"
             onDragStarted: pid => root.pillDragStart(pid)
             onDragMoved: (wx, wy) => root.pillDragMoved(wx, wy)
             onDragEnded: root.pillDragEnd()
