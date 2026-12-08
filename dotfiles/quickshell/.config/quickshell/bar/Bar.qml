@@ -1452,6 +1452,12 @@ Item {
             root.finishDragEnd();
             return;
         }
+        // 时钟固定居中、不可收纳：拖到抽屉一律取消，避免误拖导致时钟从栏上消失
+        //（2026-12-08 实测：时钟是被拖进抽屉才消失的，与 bar 背景开关无关）
+        if (pid === "clock" && toZone === "stow") {
+            root.finishDragEnd();
+            return;
+        }
         // 兜底：merge/insertIn 目标若是 tray 单槽，改成插到 tray 之后（Moved 已拦截，这里防漏）
         if (toZone === "bar" && (type === "merge" || type === "insertIn") && t >= 0 && t < root.zoneLayout.length) {
             var ts = root.zoneLayout[t];
