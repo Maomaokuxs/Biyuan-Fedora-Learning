@@ -2770,7 +2770,8 @@ Item {
             baseBg: theme.accent; baseFg: theme.fg; hiBg: theme.hiBg; hiFg: theme.fg
             execCmd: Comp.Exec.commonDir + "/check-updates.sh"
             pollInterval: 1800000
-            clickLeft: "kitty --hold sh -c 'sudo dnf upgrade'"
+            // 左键进 kram-tui（包管理 TUI），直接看可升级的包
+            clickLeft: "kitty kram-tui --upgradable"
             // 中键刷元数据：起用户定时器的 makecache 服务（不用 sudo），
             // 数字在下次轮询（30 分钟内）或右键重读时跟上
             clickMiddle: "systemctl --user start dnf-makecache-6h.service"
