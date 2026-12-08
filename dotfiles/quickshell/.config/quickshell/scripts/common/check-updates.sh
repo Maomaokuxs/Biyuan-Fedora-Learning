@@ -8,20 +8,27 @@
 # --assumeno 只模拟、不安装；LC_ALL=C 强制英文输出，解析不随系统语言变；
 # --color=never 去掉 ANSI 颜色码；--cacheonly 只读缓存、不刷元数据（元数据由 dnf-makecache-6h 定时器 6 小时刷一次）。干跑约 1 秒。
 # 启动那次必须刷成功：dnf 可能被锁（dnf-makecache 在跑）或网络未就绪，单次跑失败
-# 就重试。成功标志是 dnf 退出码为 0 且输出非空（有更新时含 Upgrading 行，无更新
-# 时为 "Nothing to do"）。5 次都失败则不输出（QML 见空不更新旧文案，不谎报 0），
-# 等 60 秒后的补刷或下次轮询再试。
+# 就重试。成功只看输出能不能解析，不看退出码：dnf upgrade --assumeno 有更新时
+# 退出码是 1（等于“有事要装但你说了不装”，12-04 已确认），只认 0 会把“有更新”
+# 当成失败，5 次重试全败、零输出，胶囊直接消失。真失败（锁、没网、dnf 挂了）的
+# 输出是空的或没有 Upgrading/Nothing to do，解析不到才算失败。
 UPGRADE_OUT=""
 for attempt in 1 2 3 4 5; do
     UPGRADE_OUT=$(LC_ALL=C timeout 30 dnf upgrade --cacheonly --assumeno --color=never 2>/dev/null)
-    rc=$?
-    if [ $rc -eq 0 ] && [ -n "$UPGRADE_OUT" ]; then
+    if [ -n "$UPGRADE_OUT" ] && echo "$UPGRADE_OUT" | grep -qE '^ Upgrading:|Nothing to do'; then
         break
     fi
     UPGRADE_OUT=""
     [ "$attempt" -lt 5 ] && sleep 10
 done
+# 5 次都失败：拿上次成功的结果顶上（tooltip 标明是旧数据），别让胶囊直接消失；
+# 从来没成功过才零输出（QML 见空不更新旧文案，不谎报 0）。
+CACHE_FILE="${XDG_CACHE_HOME:-$HOME/.cache}/by-mgr/updates-last.json"
 if [ -z "$UPGRADE_OUT" ]; then
+    if [ -f "$CACHE_FILE" ]; then
+        jq '.tooltip += "\n\n（上次成功结果，可能已过期）"' "$CACHE_FILE" 2>/dev/null
+        exit 0
+    fi
     exit 0
 fi
 # 计数：交易摘要里的 Upgrading 行（无更新时没有这一行，COUNT 默认为 0）
@@ -61,9 +68,10 @@ fi
 # 4. 导出为 JSON (Waybar 格式)
 CLEAN_TOOLTIP=$(echo "$TOOLTIP" | tr -d '\0' | sed 's/\x1b\[[0-9;]*m//g')
 
+mkdir -p "$(dirname "$CACHE_FILE")"
 jq -cn \
     --arg text "$TEXT" \
     --arg alt "$ALT" \
     --arg tooltip "$CLEAN_TOOLTIP" \
     --arg class "$ALT" \
-    '{text: $text, alt: $alt, tooltip: $tooltip, class: $class}'
+    '{text: $text, alt: $alt, tooltip: $tooltip, class: $class}' | tee "$CACHE_FILE"
