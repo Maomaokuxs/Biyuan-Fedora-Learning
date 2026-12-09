@@ -55,10 +55,14 @@ Item {
     // ---- 时钟（跟栏上时钟一致：24 小时制、中文日期） ----
     property date now: new Date()
     function clockDateStr() {
-        return (now.getMonth() + 1) + "月" + now.getDate() + "日";
+        var week = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"][now.getDay()];
+        return now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日 " + week;
     }
-    function clockTimeStr() {
-        return String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+    function clockHourStr() {
+        return String(now.getHours()).padStart(2, "0");
+    }
+    function clockMinStr() {
+        return String(now.getMinutes()).padStart(2, "0");
     }
     Timer {
         interval: 1000; repeat: true; running: true; triggeredOnStart: true
@@ -1047,11 +1051,24 @@ Item {
                                 text: root.clockDateStr()
                                 font.family: root.theme.fontFamily; font.pixelSize: 13; color: root.redditMuted
                             }
-                            Text {
+                            Row {
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                text: root.clockTimeStr()
-                                font.family: "Noto Serif"; font.pixelSize: 72; font.bold: true
-                                color: root.redditGold
+                                Text {
+                                    text: root.clockHourStr()
+                                    font.family: "Noto Serif"; font.pixelSize: 72; font.bold: true
+                                    color: root.redditGold
+                                }
+                                Text {
+                                    text: ":"
+                                    font.family: "Noto Serif"; font.pixelSize: 72; font.bold: true
+                                    color: root.redditGold
+                                    opacity: now.getSeconds() % 2 === 0 ? 1 : 0
+                                }
+                                Text {
+                                    text: root.clockMinStr()
+                                    font.family: "Noto Serif"; font.pixelSize: 72; font.bold: true
+                                    color: root.redditGold
+                                }
                             }
                         }
                         }
