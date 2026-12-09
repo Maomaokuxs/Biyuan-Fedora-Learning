@@ -1018,20 +1018,9 @@ Item {
                         }
                         MouseArea { anchors.fill: parent; onClicked: root.currentPage = 6 }
                     }
-                    Rectangle {
-                        width: 40; height: 40; radius: 12
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        color: root.currentPage === 7 ? root.redditGold : "transparent"
-                        Text {
-                            anchors.centerIn: parent
-                            text: "\u{F0425}"; font.family: root.theme.fontFamily; font.pixelSize: 20
-                            color: root.currentPage === 7 ? root.redditBg : root.redditFg
-                        }
-                        MouseArea { anchors.fill: parent; onClicked: root.currentPage = 7 }
-                    }
                 }
 
-                // ============ 右侧主内容（8 页，左侧图标栏切换） ============
+                // ============ 右侧主内容（7 页，左侧图标栏切换） ============
                 Item {
                     id: pageHost
                     width: parent.width - 48 - 16
@@ -2098,67 +2087,6 @@ Item {
                                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: UiState.setBarBgShow(!UiState.barBgShow) }
                                 }
                             }
-                        }
-                    }
-                }
-                Column {
-                    id: page7
-                    anchors { left: parent.left; right: parent.right; top: parent.top }
-                    height: pageHost.height
-                    spacing: 14
-                    visible: root.currentPage === 7
-                    Row {
-                        width: parent.width
-                        height: (parent.height - 14) / 2
-                        spacing: 14
-                        Rectangle {
-                            width: (parent.width - 14) / 2; height: parent.height; radius: 16
-                            color: root.redditCard
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 2
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "关机"; font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: root.redditFg }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "power off"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
-                            }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Exec.sh("systemctl poweroff") }
-                        }
-                        Rectangle {
-                            width: (parent.width - 14) / 2; height: parent.height; radius: 16
-                            color: root.redditCard
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 2
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "重启"; font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: root.redditFg }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "reboot"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
-                            }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Exec.sh("systemctl reboot") }
-                        }
-                    }
-                    Row {
-                        width: parent.width
-                        height: (parent.height - 14) / 2
-                        spacing: 14
-                        Rectangle {
-                            width: (parent.width - 14) / 2; height: parent.height; radius: 16
-                            color: root.redditCard
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 2
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "注销"; font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: root.redditFg }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "log out"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
-                            }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Exec.sh("loginctl terminate-user $USER") }
-                        }
-                        Rectangle {
-                            width: (parent.width - 14) / 2; height: parent.height; radius: 16
-                            color: root.redditCard
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 2
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "锁定"; font.family: root.theme.fontFamily; font.pixelSize: 14; font.bold: true; color: root.redditFg }
-                                Text { anchors.horizontalCenter: parent.horizontalCenter; text: "lock"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
-                            }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Exec.sh("loginctl lock-session") }
                         }
                     }
                 }
