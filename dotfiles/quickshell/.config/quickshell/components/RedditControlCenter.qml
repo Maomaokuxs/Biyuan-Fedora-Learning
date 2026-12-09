@@ -52,22 +52,13 @@ Item {
     readonly property real rBR: (root.barDir === "bottom" || root.barDir === "right") ? 32 : 22
     readonly property real rBL: (root.barDir === "bottom" || root.barDir === "left") ? 32 : 22
 
-    // ---- 时钟 ----
+    // ---- 时钟（跟栏上时钟一致：24 小时制、中文日期） ----
     property date now: new Date()
-    function monthName(m) {
-        return ["January", "February", "March", "April", "May", "June",
-                "July", "August", "September", "October", "November", "December"][m];
-    }
     function clockDateStr() {
-        return monthName(now.getMonth()) + " " + now.getDate() + ", " + now.getFullYear();
+        return (now.getMonth() + 1) + "月" + now.getDate() + "日";
     }
     function clockTimeStr() {
-        var h = now.getHours() % 12;
-        if (h === 0) h = 12;
-        return h + ":" + String(now.getMinutes()).padStart(2, "0");
-    }
-    function clockAmPm() {
-        return now.getHours() < 12 ? "ANTE MERIDIEM" : "POST MERIDIEM";
+        return String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
     }
     Timer {
         interval: 1000; repeat: true; running: true; triggeredOnStart: true
@@ -1061,12 +1052,6 @@ Item {
                                 text: root.clockTimeStr()
                                 font.family: "Noto Serif"; font.pixelSize: 72; font.bold: true
                                 color: root.redditGold
-                            }
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: root.clockAmPm()
-                                font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditFg
-                                font.letterSpacing: 4
                             }
                         }
                         }
