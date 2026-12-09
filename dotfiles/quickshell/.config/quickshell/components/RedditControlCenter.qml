@@ -1089,7 +1089,7 @@ Item {
                                     }
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: "Sound"
+                                        text: "声音"
                                         font.pixelSize: 14; font.family: root.theme.fontFamily; color: root.redditFg
                                     }
                                     Item { width: 1; height: 1 }
@@ -1126,7 +1126,7 @@ Item {
                                     }
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
-                                        text: "Brightness"
+                                        text: "亮度"
                                         font.pixelSize: 14; font.family: root.theme.fontFamily; color: root.redditFg
                                     }
                                     Item { width: 1; height: 1 }
@@ -1167,8 +1167,8 @@ Item {
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 2
-                                    Text { text: "Network"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
-                                    Text { text: toggles.wifiOn ? "Wireless" : "Off"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                    Text { text: "网络"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
+                                    Text { text: toggles.wifiOn ? "已开启" : "已关闭"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
                                 }
                                 Item { width: 1; height: 1 }
                                 ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.wifiOn }
@@ -1189,8 +1189,8 @@ Item {
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 2
-                                    Text { text: "Bluetooth"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
-                                    Text { text: toggles.btOn ? "On" : "No Devices"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                    Text { text: "蓝牙"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
+                                    Text { text: toggles.btOn ? "已开启" : "无设备"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
                                 }
                                 Item { width: 1; height: 1 }
                                 ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.btOn }
@@ -1215,8 +1215,8 @@ Item {
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 2
-                                    Text { text: "Nightlight"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
-                                    Text { text: toggles.eyeOn ? "Active" : "Inactive"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                    Text { text: "夜灯"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
+                                    Text { text: toggles.eyeOn ? "已开启" : "已关闭"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
                                 }
                                 Item { width: 1; height: 1 }
                                 ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.eyeOn }
@@ -1237,8 +1237,8 @@ Item {
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 2
-                                    Text { text: "Solitude"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
-                                    Text { text: toggles.dndOn ? "Active" : "Inactive"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                    Text { text: "勿扰"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
+                                    Text { text: toggles.dndOn ? "已开启" : "已关闭"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
                                 }
                                 Item { width: 1; height: 1 }
                                 ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.dndOn }
@@ -1257,7 +1257,7 @@ Item {
                                 spacing: 8
                                 Text { text: "\u{F009A}"; font.family: root.theme.fontFamily; font.pixelSize: 16; color: root.redditGold; anchors.verticalCenter: parent.verticalCenter }
                                 Text {
-                                    text: "Notifications"
+                                    text: "通知"
                                     font.family: "Noto Serif"; font.pixelSize: 16; font.bold: true; color: root.redditFg
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
@@ -1351,7 +1351,7 @@ Item {
                                     Column {
                                         anchors.verticalCenter: parent.verticalCenter
                                         spacing: 1
-                                        Text { text: "RAM"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                        Text { text: "内存"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
                                         Text { text: statsSource.mem + "%"; font.family: root.theme.fontFamily; font.pixelSize: 18; font.bold: true; color: "#f472b6" }
                                         Text { text: statsSource.memUsed + " / " + statsSource.memTotal + " GB"; font.family: root.theme.fontFamily; font.pixelSize: 10; color: root.redditMuted }
                                     }
@@ -1372,7 +1372,7 @@ Item {
                                     Column {
                                         anchors.verticalCenter: parent.verticalCenter
                                         spacing: 1
-                                        Text { text: "TEMP"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                        Text { text: "温度"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
                                         Text { text: statsSource.temp + "°C"; font.family: root.theme.fontFamily; font.pixelSize: 18; font.bold: true; color: "#fb923c" }
                                     }
                                 }
@@ -1408,8 +1408,8 @@ Item {
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 2
-                                    Text { text: "Network"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
-                                    Text { text: toggles.wifiOn ? "Wireless" : "Off"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                    Text { text: "网络"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
+                                    Text { text: toggles.wifiOn ? "已开启" : "已关闭"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
                                 }
                                 Item { width: 1; height: 1 }
                                 ToggleSwitch {
@@ -1437,8 +1437,8 @@ Item {
                                 Column {
                                     anchors.verticalCenter: parent.verticalCenter
                                     spacing: 2
-                                    Text { text: "Bluetooth"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
-                                    Text { text: toggles.btOn ? "On" : "No Devices"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                    Text { text: "蓝牙"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
+                                    Text { text: toggles.btOn ? "已开启" : "无设备"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
                                 }
                                 Item { width: 1; height: 1 }
                                 ToggleSwitch {
@@ -1653,7 +1653,7 @@ Item {
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "Sound"
+                                    text: "声音"
                                     font.pixelSize: 14; font.family: root.theme.fontFamily; color: root.redditFg
                                 }
                                 Item { width: 1; height: 1 }
@@ -1771,7 +1771,7 @@ Item {
                                 }
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "Brightness"
+                                    text: "亮度"
                                     font.pixelSize: 14; font.family: root.theme.fontFamily; color: root.redditFg
                                 }
                                 Item { width: 1; height: 1 }
@@ -1807,8 +1807,8 @@ Item {
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 2
-                                Text { text: "Nightlight"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
-                                Text { text: toggles.eyeOn ? "Active" : "Inactive"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                Text { text: "夜灯"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
+                                Text { text: toggles.eyeOn ? "已开启" : "已关闭"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
                             }
                             Item { width: 1; height: 1 }
                             ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.eyeOn }
@@ -1871,7 +1871,7 @@ Item {
                                 spacing: 8
                                 Text { text: "\u{F009A}"; font.family: root.theme.fontFamily; font.pixelSize: 16; color: root.redditGold; anchors.verticalCenter: parent.verticalCenter }
                                 Text {
-                                    text: "Notifications"
+                                    text: "通知"
                                     font.family: "Noto Serif"; font.pixelSize: 16; font.bold: true; color: root.redditFg
                                     anchors.verticalCenter: parent.verticalCenter
                                 }
@@ -1940,8 +1940,8 @@ Item {
                             Column {
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 2
-                                Text { text: "Solitude"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
-                                Text { text: toggles.dndOn ? "Active" : "Inactive"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
+                                Text { text: "勿扰"; font.family: root.theme.fontFamily; font.pixelSize: 14; color: root.redditFg }
+                                Text { text: toggles.dndOn ? "已开启" : "已关闭"; font.family: root.theme.fontFamily; font.pixelSize: 11; color: root.redditMuted }
                             }
                             Item { width: 1; height: 1 }
                             ToggleSwitch { anchors.verticalCenter: parent.verticalCenter; isOn: toggles.dndOn }
