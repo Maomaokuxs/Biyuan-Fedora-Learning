@@ -6,15 +6,15 @@
 
 
 # 2. 定义 6 个控制按钮的图标与文字 (使用 Nerd Fonts)
-LOCK=" Lock"
-SUSPEND="󰤄 Sleep"
-HIBERNATE="󰒲 Hibern"
-LOGOUT="󰍃 Logout"
-REBOOT="󰜉 Reboot"
-SHUTDOWN="󰐥 Poweroff"
+LOCK=" 锁定"
+SUSPEND="󰤄 挂起"
+HIBERNATE="󰒲 休眠"
+LOGOUT="󰍃 注销"
+REBOOT="󰜉 重启"
+SHUTDOWN="󰐥 关机"
 
 # 3. 呼出 Rofi 面板
-# 读取上次选择，默认高亮上次用的菜单；无记录则默认 Lock
+# 读取上次选择，默认高亮上次用的菜单；无记录则默认锁定
 LAST_FILE="$HOME/.cache/rofi-powermenu-last"
 LAST=$(cat "$LAST_FILE" 2>/dev/null || echo "$LOCK")
 case "$LAST" in
