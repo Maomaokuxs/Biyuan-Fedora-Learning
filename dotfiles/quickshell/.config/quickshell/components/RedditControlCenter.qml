@@ -1018,9 +1018,21 @@ Item {
                         }
                         MouseArea { anchors.fill: parent; onClicked: root.currentPage = 6 }
                     }
+                    // 电源按钮：不是一页，点开 rofi 电源菜单
+                    Rectangle {
+                        width: 40; height: 40; radius: 12
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        color: "transparent"
+                        Text {
+                            anchors.centerIn: parent
+                            text: "\u{F0425}"; font.family: root.theme.fontFamily; font.pixelSize: 20
+                            color: root.redditFg
+                        }
+                        MouseArea { anchors.fill: parent; onClicked: Exec.sh("~/.config/rofi/scripts/powermenu.sh") }
+                    }
                 }
 
-                // ============ 右侧主内容（7 页，左侧图标栏切换） ============
+                // ============ 右侧主内容（7 页，左侧图标栏切换；电源按钮直接开 rofi 菜单） ============
                 Item {
                     id: pageHost
                     width: parent.width - 48 - 16
