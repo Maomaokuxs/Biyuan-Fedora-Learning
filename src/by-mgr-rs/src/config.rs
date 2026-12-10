@@ -252,6 +252,15 @@ impl AppConfig {
     }
 
     pub fn lib_path(&self, name: &str) -> std::path::PathBuf {
+        // 仓库在 /usr/share 下时（如 RPM 配置）：lib 脚本由 by-mgr RPM 提供，
+        // 在 /usr/share/by-mgr/lib/，不走本地副本，避免 RPM 与本地模式公用。
+        // by-mgr RPM 未装时回落到原有逻辑（本地副本、仓库），过渡期仍能跑。
+        if self.repo_dir.starts_with("/usr/share/") {
+            let sys = std::path::PathBuf::from("/usr/share/by-mgr/lib").join(name);
+            if sys.exists() {
+                return sys;
+            }
+        }
         let local = dirs::home_dir().unwrap().join(".local/share/by-mgr/lib").join(name);
         if local.exists() { local } else { self.repo_dir.join("src/by-mgr-rs/lib").join(name) }
     }
