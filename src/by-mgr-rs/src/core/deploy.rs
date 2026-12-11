@@ -1,6 +1,6 @@
 use anyhow::Result;
 use crate::config::AppConfig;
-use crate::core::run_lib;
+use crate::core::run_lib_with_repo;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DeployMode {
@@ -30,7 +30,7 @@ pub fn deploy_cli(cfg: &AppConfig, mode: DeployMode, force: bool) -> Result<()> 
         DeployMode::Stow => "stow",
         DeployMode::Local => "local",
     };
-    run_lib(cfg, "deploy.sh", &[arg])
+    run_lib_with_repo(cfg, "deploy.sh", &[arg], &cfg.deploy_repo_dir())
 }
 
 pub fn deploy_cli_quiet(cfg: &AppConfig, mode: DeployMode) -> Result<String> {
@@ -53,7 +53,7 @@ pub fn deploy_cli_quiet(cfg: &AppConfig, mode: DeployMode) -> Result<String> {
     let out = std::process::Command::new("bash")
         .arg(&path)
         .arg(arg)
-        .env("BY_MGR_QUIET", "1").env("BY_MGR_REPO", &cfg.repo_dir)
+        .env("BY_MGR_QUIET", "1").env("BY_MGR_REPO", cfg.deploy_repo_dir())
         .output()?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -75,7 +75,9 @@ pub fn deploy_cli_quiet(cfg: &AppConfig, mode: DeployMode) -> Result<String> {
 }
 
 pub fn deploy_interactive(cfg: &AppConfig) -> Result<()> {
-    run_lib(cfg, "deploy.sh", &["stow"])
+    // 与 deploy_cli 一致：先同步再部署，否则 RPM 模式下 by-mgr-rpm 副本不存在
+    let _ = init_local_share(cfg);
+    run_lib_with_repo(cfg, "deploy.sh", &["stow"], &cfg.deploy_repo_dir())
 }
 
 pub fn init_local_share(cfg: &AppConfig) -> Result<()> {
@@ -84,9 +86,25 @@ pub fn init_local_share(cfg: &AppConfig) -> Result<()> {
     if cfg.repo_dir == dst {
         return Ok(());
     }
-    // 仓库在 /usr/share 下时（如 RPM 配置）：系统管理、不需要也不应该同步到本地副本，
+    // 仓库在 /usr/share 下时（如 RPM 配置）：同步到独立的用户目录 by-mgr-rpm，
+    // 部署从它出发（链/拷的都是用户自己的文件，能改）；绝不同步进 ~/.local/share/by-mgr，
     // 否则 RPM 配置会和本地模式公用一个本地仓库。
     if cfg.repo_dir.starts_with("/usr/share/") {
+        let rpm_dst = crate::config::rpm_local_dir();
+        std::fs::create_dir_all(&rpm_dst)?;
+        // RPM 配置包里只有 dotfiles/（没有 scripts/ 与 config/），同步它即可；
+        // wallpapers 不由 by-mgr deploy 处理，不用同步
+        let src = cfg.repo_dir.join("dotfiles");
+        let dst_path = rpm_dst.join("dotfiles");
+        if src.is_dir() && !dst_path.is_symlink() {
+            let _ = crate::core::trash::trash_move(cfg, &dst_path, "deploy");
+            crate::core::utils::copy_recursive(&src, &dst_path)?;
+        }
+        // 同步 .by-mgr-root 标记：deploy.sh 认 BY_MGR_REPO 需要它（标记 + dotfiles 缺一不可）
+        let marker_src = cfg.repo_dir.join(".by-mgr-root");
+        if marker_src.is_file() {
+            let _ = std::fs::copy(&marker_src, rpm_dst.join(".by-mgr-root"));
+        }
         return Ok(());
     }
     std::fs::create_dir_all(&dst)?;

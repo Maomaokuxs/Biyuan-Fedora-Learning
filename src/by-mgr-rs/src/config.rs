@@ -26,6 +26,14 @@ pub fn by_mgr_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(".config/by-mgr"))
 }
 
+/// RPM 配置的本地副本 ~/.local/share/by-mgr-rpm。
+/// 只此一处拼写 ".local/share/by-mgr-rpm"：init_local_share 与 deploy_repo_dir 都从这里派生，改路径只改这里。
+pub fn rpm_local_dir() -> PathBuf {
+    dirs::home_dir()
+        .map(|h| h.join(".local/share/by-mgr-rpm"))
+        .unwrap_or_else(|| PathBuf::from(".local/share/by-mgr-rpm"))
+}
+
 impl AppConfig {
     pub fn discover() -> Result<Self> {
         let self_path = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("/proc/self/exe"));
@@ -263,6 +271,16 @@ impl AppConfig {
         }
         let local = dirs::home_dir().unwrap().join(".local/share/by-mgr/lib").join(name);
         if local.exists() { local } else { self.repo_dir.join("src/by-mgr-rs/lib").join(name) }
+    }
+
+    /// 部署实际读的仓库目录：RPM 配置（/usr/share 下）先同步到用户目录 by-mgr-rpm，
+    /// 部署从它出发（链/拷的都是用户自己的文件，能改）；其他模式即 repo_dir 本身。
+    pub fn deploy_repo_dir(&self) -> PathBuf {
+        if self.repo_dir.starts_with("/usr/share/") {
+            rpm_local_dir()
+        } else {
+            self.repo_dir.clone()
+        }
     }
 
     /// 仓库里 by-mgr 模块的 templates 源目录（deploy 时拷到 templates_dir）

@@ -26,11 +26,16 @@ use crate::config::AppConfig;
 use std::process::Command;
 
 pub fn run_lib(cfg: &AppConfig, script: &str, args: &[&str]) -> Result<()> {
+    run_lib_with_repo(cfg, script, args, &cfg.repo_dir)
+}
+
+/// 指定 BY_MGR_REPO 运行 lib 脚本（部署时用：RPM 配置从用户目录 by-mgr-rpm 出发）。
+pub fn run_lib_with_repo(cfg: &AppConfig, script: &str, args: &[&str], repo_dir: &std::path::Path) -> Result<()> {
     let path = cfg.lib_path(script);
     if !path.is_file() {
         return Err(anyhow!("lib 脚本缺失: {}", path.display()));
     }
-    let status = Command::new("bash").arg(&path).args(args).env("BY_MGR_REPO", &cfg.repo_dir).status()?;
+    let status = Command::new("bash").arg(&path).args(args).env("BY_MGR_REPO", repo_dir).status()?;
     if !status.success() {
         return Err(anyhow!("{} 执行失败 (exit {:?})", script, status.code()));
     }
